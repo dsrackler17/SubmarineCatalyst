@@ -1,0 +1,11 @@
+# Never served. .github/workflows/static.yml reads the same list.
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+.claude
+backend
+node_modules
+wrangler.jsonc
+README.md
