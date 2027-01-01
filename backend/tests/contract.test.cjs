@@ -110,6 +110,11 @@ test('no recovery score is made from judgment weights, and an estimate needs a r
   assert.equal(est({ status: 'published', estimates: e }, d), '30%–50%');
   for (const [E, x] of [[{ status: 'insufficient_data', estimates: e }, d], [{ status: 'published', estimates: {} }, d], [{ status: 'published', estimates: e }, {}], [{ status: 'published', estimates: { NDA1: { probability: 0.4, low: null, high: 0.5 } } }, d]]) assert.equal(est(E, x), 'Insufficient data');
 });
+test('both GitHub deploys leave out the same files', () => {
+  const a = read('.assetsignore').split('\n').filter(x => x && !/^[#.]/.test(x) && x !== '_config.yml').sort();
+  const b = read('_config.yml').split('\n').filter(x => /^ {2}- /.test(x)).map(x => x.slice(4)).sort();
+  assert.ok(a.includes('backend')); assert.deepEqual(a, b); assert.ok(!fs.existsSync(ROOT + '/.nojekyll'));
+});
 test('customer pages use the support address', () => {
   for (const f of fs.readdirSync(ROOT).filter(f => f.endsWith('.html')).concat(fs.readdirSync(ROOT + '/js').map(f => 'js/' + f))) assert.doesNotMatch(read(f), /@gmail\.com/, f);
 });

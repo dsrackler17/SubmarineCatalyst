@@ -1,0 +1,8 @@
+# GitHub's branch deploy ("pages build and deployment") reads this, not .assetsignore.
+# Keep both lists the same. backend/tests/contract.test.cjs checks that.
+exclude:
+  - backend
+  - node_modules
+  - wrangler.jsonc
+  - login-debug.html
+  - README.md

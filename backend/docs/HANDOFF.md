@@ -53,7 +53,7 @@ Tests: `backend/tests/run.sh /path/to/SC`. Counts are in DELIVERY.md. The browse
 
 ## Decisions made
 
-- The repository stays public for now; the owner will make it private. Push only after both provider keys are replaced. No merge yet.
+- The repository stays public for now; the owner will make it private. PR #11 was merged on 2027-01-01.
 - GRCE runway approved as management guidance. Form 483 wording approved because the FDA letter names it.
 - No weight is set by hand for any deficiency type.
 - Customer pages use the support address.
