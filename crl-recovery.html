@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>CRL Recovery Scanner — Submarine Catalyst</title>
-<meta name="description" content="Track every biotech company in CRL recovery. Resubmission probability scoring across deficiency type, cash runway, CMC risk, and FDA interaction history.">
+<meta name="description" content="Track every biotech company in CRL recovery. Heuristic recovery scoring across deficiency type, cash runway, CMC risk, and FDA interaction history.">
 <meta name="twitter:site" content="@DRackler">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -127,6 +127,9 @@
   .card-badge { font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 0.2rem 0.6rem; border: 1px solid; white-space: nowrap; }
   .badge-high     { color: var(--accent2); border-color: rgba(0,255,157,0.4);  background: rgba(0,255,157,0.08); }
   .badge-moderate { color: var(--accent);  border-color: rgba(0,212,255,0.4);  background: rgba(0,212,255,0.08); }
+  .crl-history { margin:0.5rem 0 0; padding-left:1.1rem; font-size:0.72rem; line-height:1.6; color:var(--muted); } .crl-history a { color:var(--accent); }
+  .badge-unknown { color: var(--muted); border-color: var(--border); }
+  .score-box-val { overflow-wrap:anywhere; }
   .badge-low      { color: var(--amber);   border-color: rgba(245,166,35,0.4); background: rgba(245,166,35,0.08); }
   .badge-stalled  { color: var(--red);     border-color: rgba(255,68,68,0.4);  background: rgba(255,68,68,0.08); }
   .badge-resolved { color: var(--accent2); border-color: rgba(0,255,157,0.3); background: rgba(0,255,157,0.06); }
@@ -185,6 +188,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#050a14">
 <link rel="stylesheet" href="/css/sc-theme.css?v=1">
+<script src="/js/sc-flags.js?v=1" defer></script>
 <script src="/js/sc-ui.js?v=1" defer></script>
 </head>
 <body>
@@ -251,7 +255,7 @@
     <div class="paywall-gate" id="gate">
       <div style="font-size:2rem;margin-bottom:1rem;">🔒</div>
       <h2>Subscription Required</h2>
-      <p>Access the CRL Recovery Scanner with resubmission probability scores, deficiency classifications, and runway analysis.</p>
+      <p>Access the CRL Recovery Scanner with deficiency classifications, sources, FDA contacts and cash runway.</p>
       <a href="/signup.html">Subscribe — $29.99/month</a>
     </div>
 
@@ -262,9 +266,8 @@
         <span class="section-meta" id="scan-timestamp">Loading...</span>
       </div>
       <p class="section-sub">
-        Companies that received an FDA Complete Response Letter, scored by resubmission probability.
-        CMC-only CRLs historically resubmit successfully ~85% of the time. Clinical deficiency CRLs recover at ~45%.
-        Cash runway determines whether a company can even afford to resubmit.
+        Companies that received an FDA Complete Response Letter: what the FDA cited, what has happened since, and the source.
+        No recovery probability is shown until past outcomes support one.
       </p>
 
       <div class="stat-strip">
@@ -274,55 +277,47 @@
           <div class="stat-sub">in recovery pipeline</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-label">High Recovery</div>
-          <div class="stat-val green" id="stat-high">—</div>
-          <div class="stat-sub">score ≥ 70</div>
-        </div>
-        <div class="stat-cell">
           <div class="stat-label">CMC-Only</div>
           <div class="stat-val amber" id="stat-cmc">—</div>
           <div class="stat-sub">manufacturing deficiency</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-label">Avg Score</div>
-          <div class="stat-val white" id="stat-avg">—</div>
-          <div class="stat-sub">recovery probability</div>
+          <div class="stat-label">Source Checked</div>
+          <div class="stat-val green" id="stat-checked">—</div>
+          <div class="stat-sub">of active records</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Recovery Estimates</div>
+          <div class="stat-val white" id="stat-est">—</div>
+          <div class="stat-sub" id="stat-est-n">past outcomes</div>
         </div>
       </div>
 
       <div class="method-panel">
-        <div class="method-title" onclick="this.nextElementSibling.classList.toggle('open')">Scoring Methodology</div>
+        <div class="method-title" onclick="this.nextElementSibling.classList.toggle('open')">How recovery is assessed</div>
         <div class="method-body">
-          <strong style="color:var(--white);">CRL Recovery Score (0–100)</strong><br><br>
-          <strong style="color:var(--accent);">Deficiency Type (30 pts)</strong> — CMC-only = 30, CMC + minor clinical = 20, Clinical efficacy = 10, Clinical safety = 5<br>
-          <strong style="color:var(--accent);">Cash Runway (25 pts)</strong> — 24+ months = 25, 18-24 = 20, 12-18 = 15, 6-12 = 8, &lt;6 = 0<br>
-          <strong style="color:var(--accent);">Time Since CRL (15 pts)</strong> — &lt;6 months = 15 (active remediation), 6-12 = 12, 12-18 = 8, 18-24 = 4, 24+ = 0 (stale)<br>
-          <strong style="color:var(--accent);">Resubmission Filed (15 pts)</strong> — Yes + accepted = 15, Filed awaiting = 10, Not yet = 0<br>
-          <strong style="color:var(--accent);">FDA Interaction (10 pts)</strong> — Type A meeting held = 10, Requested = 5, None disclosed = 0<br>
-          <strong style="color:var(--accent);">Dilution Risk Offset (-5 pts)</strong> — Active ATM or shelf = -5, None = 0<br>
-          <strong style="color:var(--accent);">483 Flag Penalty (-8 pts)</strong> — Form 483 at CMO within 18mo = -8<br>
-          <strong style="color:var(--accent);">Repeat CRL Penalty (-10 pts)</strong> — CRL #2+ on same drug = -10<br><br>
-          Historical resubmission approval rates: CMC-only ~85%, Manufacturing + labeling ~78%, Clinical efficacy ~45%, Clinical safety ~30%.
+          <strong style="color:var(--white);" id="est-status">Insufficient data</strong><br>
+          <span id="est-why">No recovery estimate has passed its tests, so none is shown for any company or deficiency type.</span><br><br>
+          The earlier 0–100 score used weights set by judgment. It has been removed.<br><br>
+          <strong style="color:var(--accent);">What is modelled</strong>: the chance that the FDA approves the application within 12 months, learned from published letters and FDA approval dates.<br>
+          <strong style="color:var(--accent);">Small groups</strong>: types with few past letters are pulled toward the overall rate, with wider ranges.<br>
+          <strong style="color:var(--accent);">Open cases</strong>: applications still waiting count for the time observed. They are not counted as failures.<br>
+          <strong style="color:var(--accent);">Not yet measurable</strong>: cash runway, manufacturing repairs and FDA meeting outcomes. Past letters have no dated record of them.<br>
+          <strong style="color:var(--accent);">Before any number appears</strong>: enough past cases, better accuracy than the overall rate, a complete list of letters, a live test, and a recorded approval.
         </div>
       </div>
 
       <div class="filter-bar">
         <select id="crl-sort" onchange="renderCRLGrid()">
-          <option value="score">Sort: Recovery Score ↓</option>
           <option value="date">Sort: Most Recent CRL</option>
           <option value="runway">Sort: Runway ↓</option>
           <option value="mcap">Sort: Market Cap ↓</option>
         </select>
         <select id="crl-type-filter" onchange="renderCRLGrid()">
           <option value="all">All Deficiency Types</option>
-          <option value="cmc">CMC / Facility</option>
-          <option value="clinical">Clinical (Efficacy/Safety)</option>
-          <option value="other">Human Factors / Other</option>
-        </select>
-        <select id="crl-recovery-filter" onchange="renderCRLGrid()">
-          <option value="all">All Recovery Levels</option>
-          <option value="high">HIGH (≥70)</option>
-          <option value="moderate">MODERATE+ (≥45)</option>
+          <option value="cmc">CMC / Facility only</option>
+          <option value="clinical">Clinical only</option>
+          <option value="other">Mixed / Other</option>
         </select>
         <input type="text" id="crl-search" placeholder="Search ticker..." oninput="renderCRLGrid()" style="width:150px;">
         <span style="font-family:var(--mono);font-size:0.6rem;color:var(--muted);" id="crl-count"></span>
@@ -331,7 +326,7 @@
       <div class="scanner-grid" id="crl-grid"></div>
 
       <div style="background:rgba(245,166,35,0.06);border:1px solid rgba(245,166,35,0.2);padding:1rem 1.25rem;font-family:var(--mono);font-size:0.72rem;color:var(--amber);line-height:1.7;letter-spacing:0.03em;margin-top:2rem;">
-        ⚠️ CRL Recovery classifications are quantitative research outputs derived from public data sources. Not investment advice.
+        ⚠️ CRL records are research derived from public sources. Not investment advice.
         CRL resubmission outcomes are binary events with substantial risk of further rejection.
       </div>
 
@@ -350,67 +345,38 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-contract.js?v=1"></script>
+<script src="/js/sc-verify.js?v=1"></script>
 <script>
 var CRL_DATA = [];
 
-// ─── MANUAL CMO / 483 OVERRIDES (v5.2) ────────────────────────────────────
-// Mirrors dashboard.html / calendar.html. Drives the cmo_audit_flag merge
-// below, which promotes CRL recovery items when a recent 483 is on file.
-window.MANUAL_CMC_OVERRIDES = {
-  'GRCE': { cmo_audit_flag: true }
-};
-
-// ─── MANUAL CRL SEEDS (v5.3) ──────────────────────────────────────────────
-// Until each row gets ingested into the crl_events table, these render
-// directly from the frontend. Merged into the main allCRL array BEFORE
-// assignment so they never get wiped by the DB fetch.
-// Add more by appending to this array; delete entries once a real crl_events
-// row exists for that ticker.
-var MANUAL_CRL_SEEDS = [
-  {
-    ticker: 'GRCE',
-    company_name: 'Grace Therapeutics',
-    drug: 'GTX-104 (nimodipine IV)',
-    indication: 'Aneurysmal Subarachnoid Hemorrhage (aSAH)',
-    crl_date: '2026-04-23',
-    crl_type: 'CMC',
-    crl_type_category: 'CMC',
-    crl_number: 1,
-    crl_details: 'FDA issued a Complete Response Letter on April 23, 2026 citing chemistry, manufacturing, and controls (CMC) deficiencies at the contract manufacturing organization. No clinical efficacy or safety deficiencies cited. Form 483 issued at CMO within the last 18 months — resubmission timeline depends on CMO remediation.',
-    runway_months: null,
-    shelf_active: false,
-    atm_active: false,
-    estimated_market_cap: 0,
-    revenue_m: 0,
-    cash_m: 0,
-    resub_status: 'NOT_FILED',
-    resub_pdufa: null,
-    fda_meeting: 'NONE',
-    notes: 'Manual seed — awaiting crl_events row.',
-    is_active: true,
-    resolution: null,
-    cmo_audit_flag: true
-  }
-  // Add more manual seeds here as needed, e.g.:
-  // {
-  //   ticker: 'XYZ', company_name: 'XYZ Pharma', drug: 'XYZ-101',
-  //   indication: '...', crl_date: '2026-05-XX', crl_type: 'CMC',
-  //   crl_type_category: 'CMC', crl_number: 1, crl_details: '...',
-  //   runway_months: null, shelf_active: false, atm_active: false,
-  //   estimated_market_cap: 0, revenue_m: 0, cash_m: 0,
-  //   resub_status: 'NOT_FILED', resub_pdufa: null, fda_meeting: 'NONE',
-  //   notes: '', is_active: true, resolution: null, cmo_audit_flag: false
-  // },
-];
+// Reviewed CRL records arrive from sc_crl_records(). Each one has a source, a place
+// in that source and a reviewer. Nothing is typed into this page.
+function fromReviewed(r) {
+  var d = r.deficiencies, has = function(x) { return d.indexOf(x) >= 0; };
+  var made = has('cmc') || has('facility'), clinical = has('clinical_efficacy') || has('clinical_safety');
+  var only = function(list) { return d.every(function(x) { return list.indexOf(x) >= 0; }); };
+  var type = only(['cmc', 'facility']) ? 'CMC' : only(['human_factors', 'labeling']) ? 'HUMAN_FACTORS' : only(['clinical_efficacy']) ? 'CLINICAL_EFFICACY' : only(['clinical_safety']) ? 'CLINICAL_SAFETY'
+    : made && clinical ? 'MIXED' : d.map(function(x) { return { cmc: 'CMC', facility: 'facility', nonclinical: 'nonclinical' }[x] || x.replace(/_/g, ' '); }).join(' + ');
+  var item = buildScoredItem({ ticker: r.ticker, company_name: r.company_name, drug: r.drug, indication: r.indication, crl_date: r.crl_date, crl_type: type,
+    crl_type_category: only(['cmc', 'facility']) ? 'CMC' : only(['clinical_efficacy', 'clinical_safety']) ? 'CLINICAL' : d.length > 1 ? 'MIXED' : 'OTHER', crl_details: r.summary,
+    fda_meeting: r.fda_meeting === 'none_disclosed' ? 'NONE' : r.fda_meeting.toUpperCase(), resub_status: r.resubmission === 'not_filed' ? 'NOT_FILED' : r.resubmission.toUpperCase(),
+    is_active: ['approved', 'withdrawn'].indexOf(r.resubmission) < 0, resolution: ['approved', 'withdrawn'].indexOf(r.resubmission) < 0 ? null : r.resubmission.toUpperCase(), cmo_audit_verified: r.form_483 === true });
+  var last = r.history[r.history.length - 1];
+  item._verified = { state: 'verified', url: last.url, locator: last.locator };
+  item.history = r.history; item.runway_through = r.runway_through; item.runway_source = r.runway_source; item.application_number = r.application_number; item.clinical_data_requested = r.clinical_data_requested;
+  return item;
+}
 
 // ─── Helper: build a scored CRL item from a seed/DB row (unified shape) ───
+function nyDay(t) { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); }
+function monthsSinceCrl(day) {
+  var n = SC_CONTRACT.daysUntil(day);
+  return n === null ? null : Math.max(0, Math.round(-n / 30));
+}
 function buildScoredItem(e) {
-  var monthsSince = 0;
-  if (e.crl_date) {
-    monthsSince = Math.max(0, Math.round((new Date() - new Date(e.crl_date)) / (30 * 86400000)));
-  }
+  var monthsSince = monthsSinceCrl(e.crl_date);
   var tk = String(e.ticker || '').toUpperCase();
-  var manualOverride = (window.MANUAL_CMC_OVERRIDES && window.MANUAL_CMC_OVERRIDES[tk]) || {};
   var item = {
     ticker: tk,
     company_name: e.company_name || tk,
@@ -419,132 +385,49 @@ function buildScoredItem(e) {
     crl_date: e.crl_date,
     crl_type: e.crl_type || 'UNKNOWN',
     crl_type_category: e.crl_type_category || 'UNKNOWN',
-    crl_number: e.crl_number || 1,
+    crl_number: SC_CONTRACT.number(e.crl_number),
     crl_details: e.crl_details || '',
     months_since_crl: monthsSince,
-    runway_months: e.runway_months != null ? Number(e.runway_months) : null,
-    shelf_active: e.shelf_active || false,
-    atm_active: e.atm_active || false,
-    market_cap: Number(e.estimated_market_cap || e.market_cap) || 0,
-    revenue: Number(e.revenue_m || e.revenue) || 0,
-    cash_m: Number(e.cash_m) || 0,
+    runway_months: e.runway_trustworthy === false ? null : SC_CONTRACT.number(e.runway_months),
+    shelf_active: SC_CONTRACT.bool(e.shelf_active),
+    atm_active: SC_CONTRACT.bool(e.atm_active),
+    market_cap: SC_CONTRACT.number(e.estimated_market_cap != null ? e.estimated_market_cap : e.market_cap),
+    revenue: SC_CONTRACT.number(e.revenue_m),
+    cash_m: SC_CONTRACT.number(e.cash_m),
     resub_status: e.resub_status || 'NOT_FILED',
     resub_pdufa: e.resub_pdufa || null,
     fda_meeting: e.fda_meeting || 'NONE',
     notes: e.notes || '',
-    // API value OR manual override wins
-    cmo_audit_flag: e.cmo_audit_flag === true || manualOverride.cmo_audit_flag === true,
+    // A stored 483 claim counts only after a reviewer matched it to a source.
+    cmo_audit_flag: e.cmo_audit_verified === true ? true : null,
+    _entity: 'crl_events', _record_key: SC_CONTRACT.recordKey(e),
     is_active: e.is_active !== false,
     resolution: e.resolution || null
   };
-  var scored = scoreCRL(item);
-  item.recovery_score = scored.score;
-  item.recovery_level = scored.recovery_level;
-  item.recovery_flags = scored.flags;
+  item.facts = crlFacts(item);
   return item;
 }
 
-// ── CRL RECOVERY SCORING ─────────────────────────────────────────────────────
-function scoreCRL(item) {
-  var score = 0;
-  var flags = [];
+// ── STORED FACTS ─────────────────────────────────────────────────────────────
+// Plain statements of what is stored. No weights and no total: an estimate comes
+// only from sc_recovery_status(), and only after the model has passed its tests.
+function crlFacts(item) {
+  var out = [];
+  if (item.crl_number >= 2) out.push('CRL #' + item.crl_number);
+  if (item.cmo_audit_flag === true) out.push('A source names a Form 483 at a facility in the application');
+  var m = { HELD: 'Type A meeting held', COMPLETE: 'FDA meeting held', REQUESTED: 'FDA meeting requested', SCHEDULED: 'FDA meeting scheduled' }[String(item.fda_meeting).toUpperCase()];
+  if (m) out.push(m);
+  if (item.shelf_active) out.push('Active shelf registration');
+  if (item.atm_active) out.push('ATM facility active');
+  return out;
+}
 
-  // Deficiency Type (30 pts)
-  var defType = (item.crl_type || '').toUpperCase();
-  if (defType === 'CMC' || defType === 'CMC_ONLY' || defType === 'FACILITY') {
-    score += 30; flags.push('✅ CMC/facility-only deficiency (~85% resub rate)');
-  } else if (defType === 'HUMAN_FACTORS') {
-    score += 28; flags.push('✅ Human factors/labeling deficiency — fixable without new trials');
-  } else if (defType === 'CMC_CLINICAL' || defType === 'MIXED') {
-    score += 20; flags.push('⚠️ Mixed CMC + clinical deficiency');
-  } else if (defType === 'CLINICAL_EFFICACY' || defType === 'EFFICACY') {
-    score += 10; flags.push('🔴 Clinical efficacy deficiency (~45% resub rate)');
-  } else if (defType === 'CLINICAL_SAFETY' || defType === 'SAFETY') {
-    score += 5; flags.push('🚨 Clinical safety deficiency (~30% resub rate)');
-  } else {
-    var cmcRisk = (item.cmc_risk || '').toUpperCase();
-    if (cmcRisk === 'HIGH' || cmcRisk === 'ELEVATED') {
-      score += 20; flags.push('⚠️ CMC-related deficiency inferred from risk flags');
-    } else {
-      score += 15; flags.push('❓ Deficiency type not classified — review SEC filings');
-    }
-  }
-
-  // Second CRL penalty (-10 pts)
-  if ((item.crl_number || 1) >= 2) {
-    score -= 10;
-    flags.push('🚨 This is CRL #' + item.crl_number + ' — repeat rejection significantly reduces recovery odds');
-  }
-
-  // 483 FLAG penalty (-8 pts)
-  if (item.cmo_audit_flag === true) {
-    score -= 8;
-    flags.push('🚨 483 FLAG — Form 483 at CMO within 18mo, resubmission inherits unresolved inspection risk');
-  }
-
-  // Cash Runway (25 pts)
-  var runway = item.runway_months;
-  if (runway !== null && runway !== undefined) {
-    if (runway >= 24) { score += 25; flags.push('💰 24+ month runway — no financing pressure'); }
-    else if (runway >= 18) { score += 20; flags.push('💰 ' + Math.round(runway) + '-month runway'); }
-    else if (runway >= 12) { score += 15; flags.push('📊 ' + Math.round(runway) + '-month runway — adequate'); }
-    else if (runway >= 6)  { score += 8;  flags.push('⚠️ ' + Math.round(runway) + '-month runway — financing likely before resubmission'); }
-    else { score += 0; flags.push('🚨 <6 month runway — dilution imminent'); }
-  } else {
-    score += 10; // Unknown runway, assume moderate
-    flags.push('❓ Runway unknown — review latest 10-Q for cash position');
-  }
-
-  // Time Since CRL (15 pts)
-  var monthsSinceCRL = item.months_since_crl || 0;
-  if (monthsSinceCRL <= 6) {
-    score += 15; flags.push('🔄 Active remediation (' + monthsSinceCRL + ' months since CRL)');
-  } else if (monthsSinceCRL <= 12) {
-    score += 12; flags.push('🔄 ' + monthsSinceCRL + ' months since CRL');
-  } else if (monthsSinceCRL <= 18) {
-    score += 8;  flags.push('⏳ ' + monthsSinceCRL + ' months since CRL — timeline extended');
-  } else if (monthsSinceCRL <= 24) {
-    score += 4;  flags.push('⏳ ' + monthsSinceCRL + ' months since CRL — getting stale');
-  } else {
-    score += 0;  flags.push('🚨 ' + monthsSinceCRL + ' months since CRL — program may be abandoned');
-  }
-
-  // Resubmission Status (15 pts)
-  var resubStatus = (item.resub_status || '').toUpperCase();
-  if (resubStatus === 'ACCEPTED' || resubStatus === 'FILED_ACCEPTED') {
-    score += 15; flags.push('📋 Resubmission filed and accepted');
-  } else if (resubStatus === 'FILED' || resubStatus === 'SUBMITTED') {
-    score += 10; flags.push('📋 Resubmission filed — awaiting acceptance');
-  }
-
-  // FDA Interaction (10 pts)
-  var fdaMeeting = (item.fda_meeting || '').toUpperCase();
-  if (fdaMeeting === 'HELD' || fdaMeeting === 'COMPLETE') {
-    score += 10; flags.push('🏛️ Type A meeting held with FDA');
-  } else if (fdaMeeting === 'REQUESTED' || fdaMeeting === 'SCHEDULED') {
-    score += 5;  flags.push('🏛️ FDA meeting requested/scheduled');
-  }
-
-  // Dilution offset
-  if (item.shelf_active || item.atm_active) {
-    score -= 5;
-    if (item.shelf_active) flags.push('📄 Active shelf registration — dilution possible');
-    if (item.atm_active)   flags.push('📄 ATM facility active');
-  }
-
-  score = Math.max(0, Math.min(100, score));
-
-  var recovery_level;
-  if (score >= 70)      recovery_level = 'HIGH';
-  else if (score >= 45) recovery_level = 'MODERATE';
-  else if (score >= 25) recovery_level = 'LOW';
-  else                  recovery_level = 'STALLED';
-
-  return {
-    score: score,
-    recovery_level: recovery_level,
-    flags: flags
-  };
+var ESTIMATES = { status: 'insufficient_data' };
+function estimate(d) {
+  var e = ESTIMATES.status === 'published' && d.application_number && ESTIMATES.estimates[d.application_number];
+  if (!e || [e.probability, e.low, e.high].some(function(x) { return typeof x !== 'number'; })) return 'Insufficient data';
+  var p = function(x) { return Math.round(100 * x) + '%'; };
+  return p(e.low) + '–' + p(e.high);
 }
 
 // ── RENDER ────────────────────────────────────────────────────────────────────
@@ -558,7 +441,6 @@ function renderCRLGrid() {
 
   var sortBy = document.getElementById('crl-sort').value;
   var typeFilter = document.getElementById('crl-type-filter').value;
-  var recoveryFilter = document.getElementById('crl-recovery-filter').value;
   var search = (document.getElementById('crl-search').value || '').toUpperCase();
 
   var filtered = CRL_DATA.filter(function(d) {
@@ -566,94 +448,97 @@ function renderCRLGrid() {
     if (typeFilter === 'cmc' && d.crl_type_category !== 'CMC') return false;
     if (typeFilter === 'clinical' && d.crl_type_category !== 'CLINICAL') return false;
     if (typeFilter === 'other' && d.crl_type_category !== 'OTHER' && d.crl_type_category !== 'MIXED') return false;
-    if (recoveryFilter === 'high' && d.recovery_score < 70) return false;
-    if (recoveryFilter === 'moderate' && d.recovery_score < 45) return false;
     return true;
   });
 
   filtered.sort(function(a, b) {
     switch (sortBy) {
-      case 'date':    return (a.months_since_crl || 999) - (b.months_since_crl || 999);
-      case 'runway':  return (b.runway_months || 0) - (a.runway_months || 0);
-      case 'mcap':    return (b.market_cap || 0) - (a.market_cap || 0);
-      default:        return b.recovery_score - a.recovery_score;
+      case 'runway':  return SC_CONTRACT.compare(a.runway_months, b.runway_months, 'desc');
+      case 'mcap':    return SC_CONTRACT.compare(a.market_cap, b.market_cap, 'desc');
+      default:        return String(b.crl_date || '').localeCompare(String(a.crl_date || ''));
     }
   });
 
   document.getElementById('crl-count').textContent = filtered.length + ' of ' + CRL_DATA.length + ' events';
 
-  document.getElementById('crl-grid').innerHTML = filtered.map(function(d, i) {
-    var lvl = d.recovery_level.toLowerCase();
-    var badgeCls = 'badge-' + lvl;
-    var scoreColor = d.recovery_score >= 70 ? 'green' : d.recovery_score >= 45 ? 'cyan' : d.recovery_score >= 25 ? 'amber' : 'red';
-    var runwayColor = (d.runway_months || 0) >= 18 ? 'green' : (d.runway_months || 0) >= 12 ? 'cyan' : (d.runway_months || 0) >= 6 ? 'amber' : 'red';
+  document.getElementById('crl-grid').innerHTML = filtered.map(SC_CONTRACT.escRow).map(function(d, i) {
+    var type = String(d.crl_type_category || 'UNKNOWN').toUpperCase();
+
+    var est = d.resolution ? 'Resolved' : estimate(d);
 
     var auditPill = d.cmo_audit_flag
       ? ' <span style="font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.08rem 0.35rem;border:1px solid rgba(255,68,68,0.6);background:rgba(255,68,68,0.12);color:var(--red);margin-left:0.4rem;vertical-align:middle;">483 FLAG</span>'
       : '';
 
-    return '<div class="crl-card ' + lvl + '" style="animation-delay:' + (i * 0.05) + 's"' +
+    return '<div class="crl-card" style="animation-delay:' + (i * 0.05) + 's"' +
       (d.is_active !== false ? ' onclick="window.location.href=\'/catalyst-detail.html?ticker=' + d.ticker + '\'"' : '') + '>' +
       '<div class="card-top">' +
         '<div>' +
           '<div class="card-ticker">' + d.ticker +
             (d.crl_number > 1 ? ' <span style="font-size:0.55rem;color:var(--red);">CRL #' + d.crl_number + '</span>' : '') +
             auditPill +
-            (d.resolution ? ' <span style="font-size:0.55rem;color:var(--accent2);">✅ ' + d.resolution + '</span>' : '') +
+            (d.resolution ? ' <span style="font-size:0.55rem;color:var(--muted);">' + d.resolution + '</span>' : '') +
           '</div>' +
           '<div class="card-date">' + (d.company_name || d.ticker) + '</div>' +
+          '<div class="card-date">' + SC_VERIFY.badge(d) + '</div>' +
           '<div class="card-date">CRL: ' + (d.crl_date || 'Unknown') + ' · ' + (d.crl_type || 'Unclassified') + '</div>' +
         '</div>' +
-        '<span class="card-badge ' + badgeCls + '">' + d.recovery_level + '</span>' +
+        '<span class="card-badge">' + (type === 'UNKNOWN' ? 'Unclassified' : type) + '</span>' +
       '</div>' +
       '<div class="card-drug">' + (d.drug || d.ticker) + '</div>' +
       '<div class="card-indication">' + (d.indication || '—') + '</div>' +
       '<div class="score-grid">' +
         '<div class="score-box">' +
-          '<div class="score-box-label">Recovery</div>' +
-          '<div class="score-box-val ' + scoreColor + '">' + d.recovery_score + '</div>' +
+          '<div class="score-box-label">Approval in 12mo</div>' +
+          '<div class="score-box-val white"' + (est.length > 12 ? ' style="font-size:0.72rem;line-height:1.3;"' : '') + '>' + est + '</div>' +
         '</div>' +
         '<div class="score-box">' +
           '<div class="score-box-label">Runway</div>' +
-          '<div class="score-box-val ' + runwayColor + '">' + (d.runway_months ? Math.round(d.runway_months) + 'mo' : '—') + '</div>' +
+          '<div class="score-box-val white">' + (d.runway_through ? 'to ' + d.runway_through.slice(0, 7) : SC_CONTRACT.fmt(d.runway_months, 0, 'mo')) + '</div>' +
         '</div>' +
         '<div class="score-box">' +
           '<div class="score-box-label">Since CRL</div>' +
-          '<div class="score-box-val white">' + (d.months_since_crl != null ? d.months_since_crl + 'mo' : '—') + '</div>' +
+          '<div class="score-box-val white">' + SC_CONTRACT.fmt(d.months_since_crl, 0, 'mo') + '</div>' +
         '</div>' +
         '<div class="score-box">' +
           '<div class="score-box-label">Mkt Cap</div>' +
-          '<div class="score-box-val white">' + (d.market_cap ? (d.market_cap >= 1e9 ? '$' + (d.market_cap / 1e9).toFixed(1) + 'B' : '$' + (d.market_cap / 1e6).toFixed(0) + 'M') : '—') + '</div>' +
+          '<div class="score-box-val white">' + SC_CONTRACT.money(d.market_cap) + '</div>' +
         '</div>' +
       '</div>' +
-      (d.crl_details ? '<div class="crl-context" style="background:rgba(0,212,255,0.03);border-left:2px solid var(--border);font-size:0.56rem;line-height:1.6;color:var(--muted);max-height:4.4em;overflow:hidden;">' +
-        d.crl_details.slice(0, 260) + (d.crl_details.length > 260 ? '…' : '') + '</div>' : '') +
+      (d.history && d.history.length > 1 && d.history[0].summary !== d.crl_details ? '<div class="crl-context"><strong>At the time of the CRL:</strong> ' + SC_CONTRACT.esc(d.history[0].summary) + '</div>' : '') +
+      (d.crl_details ? '<div class="crl-context" style="background:rgba(0,212,255,0.03);border-left:2px solid var(--border);font-size:0.72rem;line-height:1.6;color:var(--text);">' + d.crl_details + '</div>' : '') +
+      (d.runway_source && d.runway_through ? '<div class="crl-context crl-runway">Cash runway to ' + d.runway_through + ' is management guidance, published ' + nyDay(d.runway_source.published_at) + '. <a href="' + (/^https:/.test(d.runway_source.url) ? SC_CONTRACT.esc(d.runway_source.url) : '#') + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Source</a></div>' : '') +
+      (d.history ? '<ol class="crl-history">' + d.history.map(SC_CONTRACT.escRow).map(function(h) {
+        return '<li>' + nyDay(h.published_at) + ' · ' + h.note + ' <a href="' + (/^https:/.test(h.url) ? h.url : '#') + '" target="_blank" rel="noopener" title="' + h.locator + '" onclick="event.stopPropagation()">Source</a></li>';
+      }).join('') + '</ol>' : '') +
       (d.resub_status && d.resub_status !== 'NOT_FILED' ? '<div class="crl-context" style="background:rgba(0,255,157,0.04);border-left:2px solid var(--accent2);">' +
         '📋 ' + d.resub_status.replace(/_/g, ' ') + (d.resub_pdufa ? ' · Target PDUFA: ' + d.resub_pdufa : '') +
         (d.fda_meeting && d.fda_meeting !== 'NONE' ? ' · FDA Meeting: ' + d.fda_meeting : '') + '</div>' : '') +
       '<div class="crl-flags">' +
-        d.recovery_flags.map(function(f) {
-          var color = (f.indexOf('✅') === 0 || f.indexOf('💰') === 0 || f.indexOf('📋 Resub') === 0) ? 'var(--accent2)' :
-                      (f.indexOf('🚨') === 0 || f.indexOf('🔴') === 0) ? 'var(--red)' : 'var(--text)';
-          return '<div class="crl-flag" style="color:' + color + '">' + f + '</div>';
+        d.facts.map(function(f) {
+          return '<div class="crl-flag" style="color:var(--text)">' + f + '</div>';
         }).join('') +
       '</div>' +
       (d.is_active !== false ? '<div style="font-family:var(--mono);font-size:0.6rem;color:rgba(0,212,255,0.35);margin-top:0.75rem;letter-spacing:0.06em;">View deep dive →</div>' :
-        '<div style="font-family:var(--mono);font-size:0.6rem;color:var(--accent2);margin-top:0.75rem;letter-spacing:0.06em;">✅ Recovery complete — approved</div>') +
+        '<div style="font-family:var(--mono);font-size:0.6rem;color:var(--accent2);margin-top:0.75rem;letter-spacing:0.06em;">Resolved: ' + SC_CONTRACT.label(d.resolution) + '</div>') +
     '</div>';
   }).join('');
 
   // Stats
-  var highCount = CRL_DATA.filter(function(d) { return d.recovery_score >= 70 && d.is_active !== false; }).length;
-  var cmcCount = CRL_DATA.filter(function(d) { return d.crl_type_category === 'CMC' && d.is_active !== false; }).length;
   var activeItems = CRL_DATA.filter(function(d) { return d.is_active !== false; });
-  var avgScore = activeItems.length > 0 ?
-    Math.round(activeItems.reduce(function(s, d) { return s + d.recovery_score; }, 0) / activeItems.length) : 0;
-
+  var checked = activeItems.filter(function(d) { return d._verified && d._verified.state === 'verified'; }).length;
+  var shown = activeItems.filter(function(d) { return estimate(d) !== 'Insufficient data'; }).length;
   document.getElementById('stat-total').textContent = activeItems.length;
-  document.getElementById('stat-high').textContent = highCount;
-  document.getElementById('stat-cmc').textContent = cmcCount;
-  document.getElementById('stat-avg').textContent = avgScore;
+  document.getElementById('stat-cmc').textContent = activeItems.filter(function(d) { return d.crl_type_category === 'CMC'; }).length;
+  document.getElementById('stat-checked').textContent = checked + ' / ' + activeItems.length;
+  document.getElementById('stat-est').textContent = shown + ' / ' + activeItems.length;
+  if (ESTIMATES.letters) document.getElementById('stat-est-n').textContent = ESTIMATES.letters + ' past letters, ' + ESTIMATES.approved + ' approved';
+  if (ESTIMATES.status === 'published') {
+    document.getElementById('est-status').textContent = 'Estimates available';
+    document.getElementById('est-why').textContent = 'Ranges show where the model puts the approval rate in 8 of 10 cases. Data through ' + ESTIMATES.data_through + '.';
+  } else if (ESTIMATES.failed && ESTIMATES.failed.length) {
+    document.getElementById('est-why').textContent = 'The newest test used ' + ESTIMATES.letters + ' letters through ' + ESTIMATES.data_through + '. Not yet passed: ' + ESTIMATES.failed.join('; ') + '. No estimate is shown for any company or deficiency type.';
+  }
   document.getElementById('scan-timestamp').textContent =
     'Updated: ' + new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
@@ -702,10 +587,7 @@ function renderCRLGrid() {
 
     if (resolvedRows && resolvedRows.length > 0) {
       resolvedRows.forEach(function(e) {
-        var monthsSince = 0;
-        if (e.crl_date) {
-          monthsSince = Math.max(0, Math.round((new Date() - new Date(e.crl_date)) / (30 * 86400000)));
-        }
+        var monthsSince = monthsSinceCrl(e.crl_date);
         allCRL.push({
           ticker: e.ticker,
           company_name: e.company_name || e.ticker,
@@ -714,52 +596,47 @@ function renderCRLGrid() {
           crl_date: e.crl_date,
           crl_type: e.crl_type || 'UNKNOWN',
           crl_type_category: e.crl_type_category || 'UNKNOWN',
-          crl_number: e.crl_number || 1,
+          crl_number: SC_CONTRACT.number(e.crl_number),
           crl_details: e.crl_details || '',
           months_since_crl: monthsSince,
-          runway_months: e.runway_months,
-          shelf_active: false,
-          atm_active: false,
-          market_cap: Number(e.estimated_market_cap) || 0,
-          revenue: Number(e.revenue_m) || 0,
-          cash_m: Number(e.cash_m) || 0,
-          resub_status: e.resub_status || 'APPROVED',
+          runway_months: SC_CONTRACT.number(e.runway_months),
+          shelf_active: null,
+          atm_active: null,
+          market_cap: SC_CONTRACT.number(e.estimated_market_cap),
+          revenue: SC_CONTRACT.number(e.revenue_m),
+          cash_m: SC_CONTRACT.number(e.cash_m),
+          resub_status: e.resub_status || '',
           resub_pdufa: e.resub_pdufa || null,
-          fda_meeting: e.fda_meeting || 'COMPLETE',
+          fda_meeting: e.fda_meeting || '',
           notes: e.notes || '',
-          cmo_audit_flag: e.cmo_audit_flag === true,
+          cmo_audit_flag: null, _entity: 'crl_events', _record_key: SC_CONTRACT.recordKey(e),
           is_active: false,
           resolution: e.resolution,
-          recovery_score: 100,
-          recovery_level: 'RESOLVED',
-          recovery_flags: ['✅ ' + e.resolution + ' — CRL recovery complete']
+          facts: ['Resolved: ' + e.resolution]
         });
       });
     }
 
-    // 3) Merge manual seeds — must happen BEFORE assigning to CRL_DATA so
-    //    they survive regardless of what the DB returned. A seed is skipped
-    //    only if a live DB row already covers the same ticker + crl_date.
-    MANUAL_CRL_SEEDS.forEach(function(seed) {
-      var dupe = allCRL.some(function(d) {
-        return d.ticker === seed.ticker && d.crl_date === seed.crl_date;
-      });
-      if (dupe) return;
-      allCRL.push(buildScoredItem(seed));
-      console.log('[SC] Manual CRL seed merged: ' + seed.ticker + ' (' + seed.crl_date + ')');
+    var status = await sb.rpc('sc_recovery_status', {});
+    if (status.data && !status.error) ESTIMATES = status.data;
+
+    // 3) Reviewed records replace a stored row for the same ticker and letter date.
+    var reviewed = await sb.rpc('sc_crl_records', {});
+    if (reviewed.error) console.warn('[SC] Reviewed CRL records unavailable:', reviewed.error.message);
+    (reviewed.data || []).forEach(function(r) {
+      allCRL = allCRL.filter(function(d) { return !(d.ticker === r.ticker && d.crl_date === r.crl_date); });
+      allCRL.push(fromReviewed(r));
     });
+    if (await SC_VERIFY.load()) SC_VERIFY.apply(allCRL.filter(function(d) { return !d._verified; }));
 
     // Final assignment — happens exactly once, all sources merged
     CRL_DATA = allCRL;
     console.log('[SC] CRL Recovery: loaded ' + CRL_DATA.length + ' events (' +
       (crlRows ? crlRows.length : 0) + ' active DB, ' +
-      (resolvedRows ? resolvedRows.length : 0) + ' resolved DB, ' +
-      MANUAL_CRL_SEEDS.length + ' manual seeds)');
+      (resolvedRows ? resolvedRows.length : 0) + ' resolved DB, ' + (reviewed.data || []).length + ' reviewed)');
 
   } catch (err) {
     console.warn('[SC] CRL data load error:', err);
-    // Even on DB failure, merge manual seeds so the page never renders empty
-    MANUAL_CRL_SEEDS.forEach(function(seed) { allCRL.push(buildScoredItem(seed)); });
     CRL_DATA = allCRL;
     if (CRL_DATA.length === 0) {
       document.getElementById('crl-grid').innerHTML =

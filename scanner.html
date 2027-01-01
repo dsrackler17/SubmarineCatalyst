@@ -16,6 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-contract.js?v=1"></script>
 <style>
 :root {
   --navy:    #040d1a;
@@ -256,17 +257,12 @@ footer a:hover{color:var(--accent);}
 <script>
 var sessionToken = null;
 
-function daysUntil(dateStr) {
-  if (!dateStr || dateStr === '—') return -999;
-  var today = new Date(); today.setHours(0,0,0,0);
-  return Math.round((new Date(dateStr) - today) / 86400000);
-}
-
+var C = SC_CONTRACT;
 function gradeClass(g) { return {ELITE:'elite',STRONG:'strong',WATCH:'watch',WEAK:'weak'}[g]||'weak'; }
 
 function gradeBadgeHTML(g) {
   var m = {ELITE:['grade-elite','🚀 ELITE'],STRONG:['grade-strong','⚡ STRONG'],WATCH:['grade-watch','🟡 WATCH'],WEAK:['grade-weak','⚪ WEAK']};
-  var pair = m[g] || ['grade-weak', g || 'WATCH'];
+  var pair = m[g] || ['grade-weak', g ? C.esc(g) : 'GRADE UNAVAILABLE'];
   return '<span class="grade-badge ' + pair[0] + '">' + pair[1] + '</span>';
 }
 
@@ -285,138 +281,84 @@ function showMsg(type, text) {
 }
 
 function renderResult(d) {
-  var days = daysUntil(d.date);
+  var count = C.countdown(d);
   var gc = gradeClass(d.grade);
-  var poa = Number(d.poa) || 0;
-  var netEdge = Number(d.net_edge_score) || Number(d.score) || 0;
-  var stnRisk = d.sell_news_risk || 'MODERATE';
-  var dilRisk = d.dilution_risk || 'UNKNOWN';
-  var dilScore = Number(d.dilution_score) || 0;
-  var moveScore = Number(d.move_score) || 0;
-  var buyoutScore = Number(d.buyout_score) || 0;
-  var buyoutRisk = d.buyout_risk || 'UNLIKELY';
-  var tamRatio = Number(d.tam_ratio) || 0;
-  var runway = d.runway_months ? Math.round(d.runway_months) : null;
-  var insider = d.insider_signal || 'NEUTRAL';
-  var flags = d.flags || [];
-  var dilFlags = d.dilution_flags || [];
-  var moveFlags = d.move_flags || [];
-  var notes = d.notes || '';
+  var poa = d.poa, netEdge = d.net_edge_score, runway = d.runway_months;
+  // Runway counts only when the source marks its inputs as trustworthy.
+  if (d.runway_trustworthy === false) runway = null;
+  var insider = d.insider_signal;
+  var flags = d.flags, dilFlags = d.dilution_flags;
+  var notes = C.text(d.notes) || '';
 
   // ── Score strip — 8 cells ──
-  var shakeoutScore = Number(d.shakeout_score) || 0;
-  var shakeoutRisk = d.shakeout_risk || 'UNKNOWN';
-  var accumScore = Number(d.accumulation_score) || 0;
-  var accumSignal = d.accumulation_signal || 'NEUTRAL';
-  var catalystDensity = Number(d.catalyst_density_score) || 0;
-  var priceChange5d = d.price_change_5d != null ? Number(d.price_change_5d) : null;
-  var volumeRatio = d.volume_ratio_10d != null ? Number(d.volume_ratio_10d) : null;
-  var catalystChain = d.catalyst_chain || [];
-  var poaLow = d.poa_range_low != null ? Number(d.poa_range_low) : Math.max(15, poa - 10);
-  var poaHigh = d.poa_range_high != null ? Number(d.poa_range_high) : Math.min(97, poa + 8);
-  var poaConfidence = d.poa_confidence || 'MODERATE';
-  var poaBucket = d.poa_bucket || (poa >= 80 ? '80%+' : poa >= 70 ? '70-80%' : poa >= 55 ? '55-70%' : poa >= 40 ? '40-55%' : '<40%');
-  var lastMileRisk = d.last_mile_risk || 'UNKNOWN';
-  var chartSetup = d.chart_setup || 'UNKNOWN';
-  var chartSetupScore = Number(d.chart_setup_score) || 0;
-  var priceTrend30d = d.price_trend_30d || 'FLAT';
-  var priceChange30d = d.price_change_30d != null ? Number(d.price_change_30d) : null;
-  var rangePosition = d.range_position != null ? Number(d.range_position) : null;
-  var priceHistory = d.price_history_30d || [];
-  var chartSetupColor = {READY:'green',COILING:'green',BUILDING:'cyan',EXTENDED:'amber',WEAK:'red',UNKNOWN:''}[chartSetup] || '';
+  var accumSignal = d.accumulation_signal;
+  var catalystChain = d.catalyst_chain;
+  var chartSetup = d.chart_setup;
+  var priceChange30d = d.price_change_30d;
+  var rangePosition = d.range_position;
+  var priceHistory = d.price_history_30d.filter(function(p) { return p && C.number(p.close) !== null; });
+  var chartSetupColor = {READY:'green',COILING:'green',BUILDING:'cyan',EXTENDED:'amber',WEAK:'red'}[chartSetup] || '';
+  // A range is shown only when the model stored one. None is derived here.
+  var hasRange = C.has(d.poa_range_low) && C.has(d.poa_range_high);
+  var poaDisplay = hasRange ? Math.round(d.poa_range_low) + '-' + Math.round(d.poa_range_high) + '%' : C.pct(poa);
+  var poaNote = d.poa_quality === 'unit_conflict' ? 'Withheld: unit conflict' : d.poa_confidence ? 'Conf: ' + C.esc(d.poa_confidence) : d.poa_kind;
 
-  // Show PoA as range, not false precision
-  var poaDisplay = Math.round(poaLow) + '-' + Math.round(poaHigh) + '%';
-  var confColor = poaConfidence === 'HIGH' ? 'green' : poaConfidence === 'LOW' ? 'amber' : 'cyan';
-
+  function cell(name, value, color, note) {
+    return '<div class="score-cell"><div class="score-label">' + name + '</div><div class="score-val ' + (color || '') + '">' + value + '</div>' +
+      (note ? '<div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">' + note + '</div>' : '') + '</div>';
+  }
   var scoreStripHTML =
-    '<div class="score-cell"><div class="score-label">PoA Range</div><div class="score-val ' + (poa >= 75 ? 'green' : poa >= 55 ? 'cyan' : 'amber') + '">' + poaDisplay + '</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">Conf: ' + poaConfidence + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Chart Setup</div><div class="score-val ' + chartSetupColor + '">' + chartSetup + '</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">' + (priceChange30d != null ? (priceChange30d > 0 ? '+' : '') + priceChange30d.toFixed(1) + '% 30d' : '') + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">STN Risk</div><div class="score-val ' + riskColor(stnRisk) + '">' + stnRisk + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Dilution</div><div class="score-val ' + riskColor(dilRisk) + '">' + dilRisk + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Shakeout</div><div class="score-val ' + riskColor(shakeoutRisk) + '">' + (shakeoutRisk !== 'UNKNOWN' ? shakeoutRisk : '—') + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Accumulation</div><div class="score-val ' + (accumSignal === 'STRONG_BUY' || accumSignal === 'ACCUMULATING' ? 'green' : accumSignal === 'DISTRIBUTING' ? 'red' : '') + '">' + (accumSignal !== 'NEUTRAL' ? accumSignal.replace('_',' ') : '—') + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Catalyst Chain</div><div class="score-val ' + (catalystDensity >= 50 ? 'green' : catalystDensity >= 25 ? 'cyan' : '') + '">' + (catalystDensity > 0 ? catalystDensity + '/100' : '—') + '</div></div>' +
-    '<div class="score-cell"><div class="score-label">Net Edge</div><div class="score-val white">' + netEdge.toFixed(1) + '</div></div>';
+    cell(hasRange ? 'PoA Range' : 'PoA', poaDisplay, C.pick(poa, [[75, 'green'], [55, 'cyan']], 'amber', ''), poaNote) +
+    cell('Chart Setup', C.esc(C.label(chartSetup)), chartSetupColor, C.has(priceChange30d) ? C.signedPct(priceChange30d) + ' 30d' : '') +
+    cell('STN Risk', C.esc(C.label(d.sell_news_risk)), riskColor(d.sell_news_risk), C.has(d.stn_score) ? 'Score ' + C.outOf100(d.stn_score) : '') +
+    cell('Dilution', C.esc(C.label(d.dilution_risk)), riskColor(d.dilution_risk)) +
+    cell('Shakeout', C.esc(C.label(d.shakeout_risk)), riskColor(d.shakeout_risk)) +
+    cell('Accumulation', C.esc(C.label(accumSignal)).replace('_', ' '), accumSignal === 'STRONG_BUY' || accumSignal === 'ACCUMULATING' ? 'green' : accumSignal === 'DISTRIBUTING' ? 'red' : '') +
+    cell('Catalyst Chain', C.outOf100(d.catalyst_density_score), C.pick(d.catalyst_density_score, [[50, 'green'], [25, 'cyan']], '', '')) +
+    cell('Net Edge', C.fmt(netEdge, 1), 'white');
 
   // ── Flags ──
   var allFlags = flags.concat(dilFlags.map(function(f) { return '💰 ' + f; }));
   var flagsHTML = allFlags.length > 0
     ? allFlags.map(function(f) { return '<div class="flag-row">' + DOMPurify.sanitize(f) + '</div>'; }).join('')
-    : '<div class="flag-row" style="color:var(--muted)">No specific risk flags detected</div>';
+    : '<div class="flag-row" style="color:var(--muted)">No risk flags stored for this event</div>';
 
   // ── PoA Breakdown (derived from available data) ──
-  var indication = d.indication || 'Unknown';
-  var type = d.type || 'PDUFA';
-  var indicationRates = {
-    'Oncology':85,'Rare':86,'Orphan':86,'Hematology':80,'Cardiovascular':61,
-    'Infectious':75,'Dermatology':72,'Ophthalmology':64,'Endocrine':68,
-    'Renal':60,'CNS':49,'Psychiatry':49,'Respiratory':62,'GI':65,
-    'Immunology':70,'Musculoskeletal':65,'Metabolic':72
-  };
-  var indicationBase = 65;
-  for (var key in indicationRates) {
-    if (indication.toLowerCase().indexOf(key.toLowerCase()) !== -1) {
-      indicationBase = indicationRates[key]; break;
-    }
+  // Only stored model components appear. Assumed base rates and fixed
+  // designation adjustments were removed: they were not the model's inputs.
+  var indication = C.label(d.indication);
+  var type = C.label(d.type);
+  function bar(name, value, color, text) {
+    return '<div class="bar-row"><span class="bar-label">' + C.esc(name) + '</span><div class="bar-track">' +
+      (C.has(value) ? '<div class="bar-fill ' + (color || '') + '" style="width:' + Math.max(0, Math.min(100, value)) + '%"></div>' : '') +
+      '</div><span class="bar-val ' + (C.has(value) ? color || '' : '') + '">' + C.esc(text) + '</span></div>';
   }
-  var pathwayRates = {
-    'BLA':75,'NDA':72,'sNDA':65,'ANDA':88,'Breakthrough':90,
-    'Priority':81,'Accelerated':72,'Resubmission':65
-  };
-  var pathwayRate = pathwayRates[type] || 70;
-
-  var poaBars = [
-    {label: 'Indication (' + indication.substring(0,25) + ')', pct: indicationBase, color: indicationBase >= 75 ? 'green' : '', val: indicationBase + '%'},
-    {label: 'Review pathway (' + type + ')', pct: pathwayRate, color: pathwayRate >= 80 ? 'green' : '', val: pathwayRate + '%'},
-  ];
-
-  // Add modifiers detected from flags
-  var hasSurrogateRisk = flags.some(function(f) { return f.toLowerCase().indexOf('surrogate') !== -1; }) ||
-                         notes.toLowerCase().indexOf('surrogate') !== -1;
-  var hasExistingApproval = flags.some(function(f) { return f.toLowerCase().indexOf('existing approved') !== -1; });
-  var hasPriorCRL = flags.some(function(f) { return f.toLowerCase().indexOf('prior crl') !== -1; });
-  var hasBreakthrough = flags.some(function(f) { return f.toLowerCase().indexOf('breakthrough') !== -1; });
-  var hasOrphan = flags.some(function(f) { return f.toLowerCase().indexOf('orphan') !== -1; });
-
-  if (hasOrphan) poaBars.push({label: 'Orphan designation', pct: 86, color: 'green', val: '+4%'});
-  if (hasBreakthrough) poaBars.push({label: 'Breakthrough therapy', pct: 90, color: 'green', val: '+4%'});
-  if (hasExistingApproval) poaBars.push({label: 'Existing approval modifier', pct: 80, color: 'green', val: '+8%'});
-  if (hasPriorCRL) poaBars.push({label: 'Prior CRL penalty', pct: 40, color: 'amber', val: '−15%'});
-  if (hasSurrogateRisk) poaBars.push({label: '⚠️ Surrogate endpoint risk', pct: 40, color: 'amber', val: '−8%'});
-
-  poaBars.push({label: 'Final PoA composite', pct: poa, color: poa >= 75 ? 'green' : poa >= 55 ? '' : 'amber', val: poa.toFixed(1) + '%'});
-
-  var poaHTML = poaBars.map(function(b) {
-    return '<div class="bar-row"><span class="bar-label">' + b.label + '</span><div class="bar-track"><div class="bar-fill ' + b.color + '" style="width:' + b.pct + '%"></div></div><span class="bar-val ' + b.color + '">' + b.val + '</span></div>';
-  }).join('');
+  var poaColor = C.pick(poa, [[75, 'green'], [55, '']], 'amber', '');
+  var poaHTML =
+    bar('Clinical component', d.clinical_poa, '', C.pct(d.clinical_poa)) +
+    bar('Operational component', d.operational_poa, '', C.pct(d.operational_poa)) +
+    bar('CMC haircut', d.cmc_haircut_pct, 'amber', C.pct(d.cmc_haircut_pct)) +
+    bar('Model PoA (' + d.poa_kind + ')', poa, poaColor, C.pct(poa)) +
+    '<div style="font-family:var(--mono);font-size:0.58rem;color:var(--muted);margin-top:0.5rem;">Model version: ' + C.esc(C.label(d.model_version)) + '</div>';
 
   // ── Risk Profile breakdown ──
-  var riskBars = [
-    {label: 'STN Risk (Move Score)', pct: moveScore, color: moveScore >= 60 ? 'red' : moveScore >= 35 ? 'amber' : 'green', val: moveScore + '/100'},
-    {label: 'Dilution Score', pct: dilScore, color: dilScore >= 60 ? 'red' : dilScore >= 30 ? 'amber' : 'green', val: dilScore + '/100'},
-    {label: 'Shakeout Score', pct: shakeoutScore, color: shakeoutScore >= 50 ? 'red' : shakeoutScore >= 25 ? 'amber' : 'green', val: shakeoutScore + '/100'},
-    {label: 'Accumulation', pct: accumScore, color: accumScore >= 40 ? 'green' : '', val: accumScore + '/100'},
-    {label: 'Cash Runway', pct: runway ? Math.min(100, runway * 2.5) : 50, color: runway && runway < 12 ? 'red' : runway && runway < 24 ? 'amber' : 'green', val: runway ? runway + ' mo' : 'Unknown'},
-    {label: 'Insider Signal', pct: insider === 'BULLISH' ? 80 : insider === 'BEARISH' ? 20 : 50, color: insider === 'BULLISH' ? 'green' : insider === 'BEARISH' ? 'red' : '', val: insider},
-    {label: 'Shelf Registration', pct: d.shelf_active ? 75 : 10, color: d.shelf_active ? 'amber' : 'green', val: d.shelf_active ? '⚠️ ACTIVE' : '✅ None'},
-    {label: 'ATM Facility', pct: d.atm_active ? 85 : 10, color: d.atm_active ? 'red' : 'green', val: d.atm_active ? '🚨 ACTIVE' : '✅ None'},
-    {label: 'Last Mile (CMC/Label)', pct: lastMileRisk === 'HIGH' ? 85 : lastMileRisk === 'ELEVATED' ? 65 : lastMileRisk === 'MODERATE' ? 40 : 15, color: riskColor(lastMileRisk), val: lastMileRisk},
-    {label: 'Chart Setup', pct: chartSetupScore, color: chartSetupScore >= 65 ? 'green' : chartSetupScore >= 40 ? '' : 'amber', val: chartSetup + ' (' + chartSetupScore + ')'},
-    {label: '52w Range Position', pct: rangePosition != null ? rangePosition * 100 : 50, color: rangePosition != null && rangePosition < 0.3 ? 'amber' : rangePosition != null && rangePosition > 0.8 ? 'red' : 'green', val: rangePosition != null ? (rangePosition * 100).toFixed(0) + '%' : '—'},
-  ];
-
-  // Add live price data if available
-  if (priceChange5d != null) {
-    riskBars.push({label: '5-Day Price Change', pct: Math.abs(priceChange5d), color: priceChange5d < -5 ? 'red' : priceChange5d < 0 ? 'amber' : 'green', val: (priceChange5d > 0 ? '+' : '') + priceChange5d.toFixed(1) + '%'});
-  }
-  if (volumeRatio != null) {
-    riskBars.push({label: 'Volume vs 10d Avg', pct: Math.min(100, volumeRatio * 33), color: volumeRatio > 2 ? 'amber' : '', val: volumeRatio.toFixed(1) + 'x'});
-  }
-
-  var riskHTML = riskBars.map(function(b) {
-    return '<div class="bar-row"><span class="bar-label">' + b.label + '</span><div class="bar-track"><div class="bar-fill ' + b.color + '" style="width:' + b.pct + '%"></div></div><span class="bar-val ' + b.color + '">' + b.val + '</span></div>';
-  }).join('');
+  var active = function(x) { return x === true ? 100 : x === false ? 0 : null; };
+  var score = function(name, v, hi, mid, colors) { return bar(name, v, C.pick(v, [[hi, colors[0]], [mid, colors[1]]], colors[2], ''), C.outOf100(v)); };
+  var risky = ['red', 'amber', 'green'];
+  var riskHTML =
+    score('Move Score', d.move_score, 60, 35, risky) +
+    score('Dilution Score', d.dilution_score, 60, 30, risky) +
+    score('Shakeout Score', d.shakeout_score, 50, 25, risky) +
+    score('Accumulation', d.accumulation_score, 40, 40, ['green', 'green', '']) +
+    bar('Cash Runway', C.has(runway) ? runway * 2.5 : null, C.pick(runway, [[24, 'green'], [12, 'amber']], 'red', ''), C.has(runway) ? Math.round(runway) + ' mo' : C.UNAVAILABLE) +
+    bar('Insider Signal', insider === 'BULLISH' ? 80 : insider === 'BEARISH' ? 20 : insider ? 50 : null, insider === 'BULLISH' ? 'green' : insider === 'BEARISH' ? 'red' : '', C.label(insider)) +
+    bar('Shelf Registration', active(d.shelf_active), 'amber', C.yesNo(d.shelf_active, 'Active', 'None')) +
+    bar('ATM Facility', active(d.atm_active), 'red', C.yesNo(d.atm_active, 'Active', 'None')) +
+    bar('Last Mile (CMC/Label)', { HIGH: 85, ELEVATED: 65, MODERATE: 40, LOW: 15 }[d.last_mile_risk], riskColor(d.last_mile_risk), C.label(d.last_mile_risk)) +
+    score('Chart Setup', d.chart_setup_score, 65, 40, ['green', '', 'amber']) +
+    bar('52w Range Position', C.has(rangePosition) ? rangePosition * 100 : null, C.pick(rangePosition, [[0.8, 'red'], [0.3, 'green']], 'amber', ''), C.has(rangePosition) ? C.pct(rangePosition * 100, 0) : C.UNAVAILABLE) +
+    bar('5-Day Price Change', C.has(d.price_change_5d) ? Math.abs(d.price_change_5d) : null, C.pick(d.price_change_5d, [[0, 'green'], [-5, 'amber']], 'red', ''), C.signedPct(d.price_change_5d)) +
+    bar('Volume vs 10d Avg', C.has(d.volume_ratio_10d) ? d.volume_ratio_10d * 33 : null, d.volume_ratio_10d > 2 ? 'amber' : '', C.fmt(d.volume_ratio_10d, 1, 'x'));
 
   // ── Notes / Summary ──
   var summaryHTML = '';
@@ -440,22 +382,22 @@ function renderResult(d) {
       '<div class="card-header">' +
         '<div class="card-ticker-block">' +
           '<div class="card-ticker">' + d.ticker + '</div>' +
-          '<div class="card-drug">' + (d.drug || '') + '</div>' +
-          '<div class="card-indication">' + (d.company_name || d.ticker) + ' · ' + type + ' · ' + indication + '</div>' +
+          '<div class="card-drug">' + C.esc(C.label(d.drug)) + '</div>' +
+          '<div class="card-indication">' + C.esc(d.company_name || d.ticker) + ' · ' + C.esc(type) + ' · ' + C.esc(d.indication ? indication : 'Indication unavailable') + '</div>' +
         '</div>' +
         '<div class="card-grade-block">' +
           gradeBadgeHTML(d.grade) +
           '<div class="pdufa-countdown">' +
-            '<div class="countdown-days">' + (days >= 0 ? days : 'Resolved') + '</div>' +
-            '<div class="countdown-label">days to PDUFA</div>' +
-            '<div class="countdown-date">' + d.date + '</div>' +
+            '<div class="countdown-days">' + (count.days === null ? C.UNAVAILABLE : count.past ? 'Passed' : d.date_precision === 'window' ? 'Window' : count.days) + '</div>' +
+            '<div class="countdown-label">' + (d.date_precision === 'day' ? 'days to PDUFA' : 'decision timing') + '</div>' +
+            '<div class="countdown-date">' + C.esc(C.label(d.date_label)) + '</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
       '<div class="score-strip">' + scoreStripHTML + '</div>' +
       // 30-day price chart sparkline
       (priceHistory.length >= 5 ? (function() {
-        var prices = priceHistory.map(function(p) { return p.close; });
+        var prices = priceHistory.map(function(p) { return C.number(p.close); });
         var minP = Math.min.apply(null, prices);
         var maxP = Math.max.apply(null, prices);
         var range = maxP - minP || 1;
@@ -472,8 +414,8 @@ function renderResult(d) {
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">' +
             '<span style="font-family:var(--mono);font-size:0.6rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);">30-Day Price Action</span>' +
             '<span style="font-family:var(--mono);font-size:0.68rem;color:' + lineColor + ';">' +
-              '$' + lastPrice.toFixed(2) + ' · ' + (change >= 0 ? '+' : '') + change.toFixed(1) + '% · ' + priceTrend30d +
-              (chartSetup !== 'UNKNOWN' ? ' · <span style="color:' + (chartSetupColor === 'green' ? 'var(--accent2)' : chartSetupColor === 'amber' ? 'var(--amber)' : chartSetupColor === 'red' ? 'var(--red)' : 'var(--accent)') + ';">' + chartSetup + '</span>' : '') +
+              '$' + lastPrice.toFixed(2) + ' · ' + (change >= 0 ? '+' : '') + change.toFixed(1) + '% · ' + C.esc(C.label(d.price_trend_30d)) +
+              (chartSetup ? ' · <span style="color:' + (chartSetupColor === 'green' ? 'var(--accent2)' : chartSetupColor === 'amber' ? 'var(--amber)' : chartSetupColor === 'red' ? 'var(--red)' : 'var(--accent)') + ';">' + C.esc(chartSetup) + '</span>' : '') +
             '</span>' +
           '</div>' +
           '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:60px;" preserveAspectRatio="none">' +
@@ -493,23 +435,23 @@ function renderResult(d) {
       '</div>' +
       '<div class="breakdown-grid">' +
         '<div class="breakdown-section">' +
-          '<div class="breakdown-title">Approval Probability Breakdown</div>' +
+          '<div class="breakdown-title">PoA Score Components</div>' +
           poaHTML +
           '<hr class="bar-divider">' +
-          '<div class="bar-total"><span class="bar-total-label">PoA RANGE (' + poaConfidence + ' CONF)</span><span class="bar-total-val">' + poaDisplay + '</span></div>' +
+          '<div class="bar-total"><span class="bar-total-label">' + (hasRange ? 'PoA RANGE' : 'PoA') + '</span><span class="bar-total-val">' + poaDisplay + '</span></div>' +
         '</div>' +
         '<div class="breakdown-section">' +
           '<div class="breakdown-title">Risk Profile</div>' +
           riskHTML +
           '<hr class="bar-divider">' +
-          '<div class="bar-total"><span class="bar-total-label">NET EDGE SCORE</span><span class="bar-total-val">' + netEdge.toFixed(1) + '</span></div>' +
+          '<div class="bar-total"><span class="bar-total-label">NET EDGE SCORE</span><span class="bar-total-val">' + C.fmt(netEdge, 1) + '</span></div>' +
         '</div>' +
       '</div>' +
       summaryHTML +
       // Catalyst chain section
       (catalystChain.length > 0 ?
         '<div class="flags-section" style="border-top:1px solid var(--border);border-bottom:none;">' +
-          '<div class="flags-title">Post-Approval Catalyst Chain · <span style="color:var(--accent2);">' + catalystDensity + '/100</span></div>' +
+          '<div class="flags-title">Post-Approval Catalyst Chain · <span style="color:var(--accent2);">' + C.outOf100(d.catalyst_density_score) + '</span></div>' +
           catalystChain.map(function(c) { return '<div class="flag-row">' + DOMPurify.sanitize(c) + '</div>'; }).join('') +
         '</div>' : '') +
       '<div class="detail-link"><a href="/catalyst-detail.html?ticker=' + d.ticker + '">View Full Deep Dive with AI Analysis →</a></div>' +
@@ -554,7 +496,7 @@ async function runSearch() {
 
     var result = await res.json();
     if (result.event) {
-      renderResult(result.event);
+      renderResult(C.event(result.event, 'scanner_api'));
     } else {
       area.innerHTML = '<div class="not-found"><strong>' + raw + ' not found in scanner database.</strong>This ticker may not have an upcoming PDUFA date in the current calendar, or scanner output hasn\'t been generated for it yet. Check the <a href="/calendar.html" style="color:var(--accent);text-decoration:none;">full calendar →</a></div>';
     }
@@ -592,8 +534,9 @@ document.getElementById('ticker-input').addEventListener('keydown', function(e) 
       if (result.events && result.events.length > 0) {
         // Sort by date, take first 12
         var upcoming = result.events
-          .filter(function(e) { return e.date && e.date !== '—'; })
-          .sort(function(a, b) { return new Date(a.date) - new Date(b.date); })
+          .map(function(e) { return C.event(e, 'scanner_api'); })
+          .filter(function(e) { return e.date_from && !C.countdown(e).past; })
+          .sort(C.by('date_from'))
           .slice(0, 12);
 
         var chipContainer = document.getElementById('quick-tickers');

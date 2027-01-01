@@ -263,7 +263,7 @@
         <span class="section-meta" id="scan-timestamp">Loading...</span>
       </div>
       <p class="section-sub">
-        Insider buying within 90 days of a PDUFA with no concurrent dilution filing is one of the strongest signals in biotech.
+        Insider buying within 90 days of a PDUFA with no concurrent dilution filing scores highest in this model. It does not show what the insider knew or expected.
         This scanner ranks every company by insider conviction strength, cross-referenced with PDUFA proximity and SEC filing activity.
       </p>
 
@@ -300,7 +300,7 @@
           <strong style="color:var(--accent);">Cluster + C-Suite (10 pts)</strong> — 3+ unique insiders buying in 30d + C-suite = 10, Cluster only = 7, C-suite only = 5<br>
           <strong style="color:var(--accent);">PoA Alignment (10 pts)</strong> — Buying + PoA ≥ 70% = 10, ≥ 60% = 7, ≥ 50% = 4<br><br>
           Data refreshes daily via Finnhub insider transactions API. Individual Form 4 filings are stored and used to compute aggregate conviction per ticker.
-          The strongest signal: C-suite cluster buying $500K+ within 30 days of PDUFA, no dilution filings, PoA ≥ 70%.
+          The highest score: C-suite cluster buying $500K+ within 30 days of PDUFA, no dilution filings, PoA ≥ 70%.
         </div>
       </div>
 
@@ -314,8 +314,8 @@
         </select>
         <select id="insider-signal-filter" onchange="renderInsiderGrid()">
           <option value="all">All Signals</option>
-          <option value="bullish">STRONG BUY / BUY</option>
-          <option value="bearish">SELL Only</option>
+          <option value="bullish">Insiders bought</option>
+          <option value="bearish">Insiders sold</option>
         </select>
         <select id="insider-dilution-filter" onchange="renderInsiderGrid()">
           <option value="all">All Dilution Status</option>
@@ -354,6 +354,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-contract.js?v=1"></script>
 <script>
 var INSIDER_DATA = [];
 var TXN_DATA = {};  // ticker -> [transactions]
@@ -364,7 +365,8 @@ function daysUntil(dateStr) {
   return Math.round((new Date(dateStr) - today) / 86400000);
 }
 function fmtDollars(v) {
-  if (!v || v === 0) return '$0';
+  if (v === null || v === undefined) return 'Unavailable';
+  if (v === 0) return '$0';
   if (Math.abs(v) >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
   if (Math.abs(v) >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
   return '$' + Math.round(v);
@@ -393,11 +395,11 @@ function renderInsiderGrid() {
     if (signalFilter === 'bullish' && sig !== 'STRONG_BUY' && sig !== 'BUY') return false;
     if (signalFilter === 'positive' && sig !== 'STRONG_BUY' && sig !== 'BUY') return false;
     if (signalFilter === 'bearish' && sig !== 'SELL' && sig !== 'STRONG_SELL') return false;
-    if (dilutionFilter === 'clean' && (d.shelf_active || d.atm_active)) return false;
+    if (dilutionFilter === 'clean' && !(d.shelf_active === false && d.atm_active === false)) return false;
     if (dilutionFilter === 'dirty' && !d.shelf_active && !d.atm_active) return false;
     if (proximityFilter !== 'all') {
       var maxDays = parseInt(proximityFilter);
-      var days = d.days_to_pdufa || 9999;
+      var days = (d.days_to_pdufa === null || d.days_to_pdufa === undefined ? 9999 : d.days_to_pdufa);
       if (days < 0 || days > maxDays) return false;
     }
     return true;
@@ -405,36 +407,37 @@ function renderInsiderGrid() {
 
   filtered.sort(function(a, b) {
     switch (sortBy) {
-      case 'pdufa_proximity': return (a.days_to_pdufa || 9999) - (b.days_to_pdufa || 9999);
-      case 'net_flow':        return (b.net_value_90d || 0) - (a.net_value_90d || 0);
-      case 'poa':             return (b.poa || 0) - (a.poa || 0);
+      case 'pdufa_proximity': return SC_CONTRACT.by('days_to_pdufa')(a, b);
+      case 'net_flow':        return SC_CONTRACT.by('net_value_90d', 'desc')(a, b);
+      case 'poa':             return SC_CONTRACT.by('poa', 'desc')(a, b);
       case 'ticker':          return a.ticker.localeCompare(b.ticker);
-      default:                return (b.conviction_score || 0) - (a.conviction_score || 0);
+      default:                return SC_CONTRACT.by('conviction_score', 'desc')(a, b);
     }
   });
 
   document.getElementById('insider-count').textContent = filtered.length + ' of ' + INSIDER_DATA.length + ' tickers';
 
-  grid.innerHTML = filtered.map(function(d, i) {
+  grid.innerHTML = filtered.map(SC_CONTRACT.escRow).map(function(d, i) {
     var sig = (d.conviction_signal || 'NEUTRAL').toLowerCase();
-    var scoreColor = d.conviction_score >= 75 ? 'green' : d.conviction_score >= 50 ? 'cyan' : d.conviction_score >= 25 ? 'amber' : 'red';
-    var days = d.days_to_pdufa || 9999;
+    var scoreColor = d.conviction_score === null ? 'white' : d.conviction_score >= 75 ? 'green' : d.conviction_score >= 50 ? 'cyan' : d.conviction_score >= 25 ? 'amber' : 'red';
+    var days = (d.days_to_pdufa === null || d.days_to_pdufa === undefined ? 9999 : d.days_to_pdufa);
     var proxColor = days <= 30 ? 'var(--red)' : days <= 90 ? 'var(--amber)' : 'var(--accent)';
 
-    var sigBadge = d.conviction_signal === 'STRONG_BUY' ? '<span style="color:var(--accent2);border:1px solid rgba(0,255,157,0.4);background:rgba(0,255,157,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">STRONG BUY</span>' :
-                   d.conviction_signal === 'BUY' ? '<span style="color:var(--accent);border:1px solid rgba(0,212,255,0.4);background:rgba(0,212,255,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">BUY</span>' :
-                   d.conviction_signal === 'SELL' ? '<span style="color:var(--red);border:1px solid rgba(255,68,68,0.4);background:rgba(255,68,68,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">SELL</span>' :
-                   '<span style="color:var(--muted);border:1px solid rgba(90,122,153,0.3);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">NEUTRAL</span>';
+    var sigBadge = d.conviction_signal === 'STRONG_BUY' ? '<span style="color:var(--accent2);border:1px solid rgba(0,255,157,0.4);background:rgba(0,255,157,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">HEAVY INSIDER BUYING</span>' :
+                   d.conviction_signal === 'BUY' ? '<span style="color:var(--accent);border:1px solid rgba(0,212,255,0.4);background:rgba(0,212,255,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">INSIDER BUYING</span>' :
+                   d.conviction_signal === 'SELL' ? '<span style="color:var(--red);border:1px solid rgba(255,68,68,0.4);background:rgba(255,68,68,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">INSIDER SELLING</span>' :
+                   '<span style="color:var(--muted);border:1px solid rgba(90,122,153,0.3);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">' + (d.conviction_signal === 'NEUTRAL' ? 'NEUTRAL' : 'SIGNAL UNAVAILABLE') + '</span>';
 
-    var dilutionClean = !d.shelf_active && !d.atm_active;
-    var dilutionBadge = dilutionClean ? '<span style="color:var(--accent2);font-size:0.6rem;">✓ Clean</span>' :
+    var dilutionClean = d.shelf_active === false && d.atm_active === false;
+    var dilutionUnknown = !dilutionClean && !d.shelf_active && !d.atm_active;
+    var dilutionBadge = dilutionUnknown ? '<span style="color:var(--muted);font-size:0.6rem;">Unavailable</span>' : dilutionClean ? '<span style="color:var(--accent2);font-size:0.6rem;">✓ Clean</span>' :
       '<span style="color:var(--red);font-size:0.6rem;">⚠ ' + (d.atm_active && d.shelf_active ? 'ATM+Shelf' : d.atm_active ? 'ATM' : 'Shelf') + '</span>';
 
     // Net flow bar: center-aligned, buys go right, sells go left
     var maxFlow = Math.max(Math.abs(d.buy_value_90d || 0), Math.abs(d.sell_value_90d || 0), 1);
     var buyPct = Math.min(50, ((d.buy_value_90d || 0) / (maxFlow * 2)) * 100);
     var sellPct = Math.min(50, ((d.sell_value_90d || 0) / (maxFlow * 2)) * 100);
-    var netColor = (d.net_value_90d || 0) >= 0 ? 'var(--accent2)' : 'var(--red)';
+    var netColor = d.net_value_90d === null ? 'var(--muted)' : d.net_value_90d >= 0 ? 'var(--accent2)' : 'var(--red)';
 
     // Transaction detail
     var txns = TXN_DATA[d.ticker] || [];
@@ -456,9 +459,9 @@ function renderInsiderGrid() {
       '</div>' +
 
       '<div class="score-grid">' +
-        '<div class="score-box"><div class="score-box-label">Conviction</div><div class="score-box-val ' + scoreColor + '">' + (d.conviction_score || 0) + '</div></div>' +
+        '<div class="score-box"><div class="score-box-label">Conviction</div><div class="score-box-val ' + scoreColor + '">' + SC_CONTRACT.fmt(d.conviction_score) + '</div></div>' +
         '<div class="score-box"><div class="score-box-label">Net Flow 90d</div><div class="score-box-val" style="color:' + netColor + ';font-size:0.7rem;">' + fmtDollars(d.net_value_90d) + '</div></div>' +
-        '<div class="score-box"><div class="score-box-label">Buyers</div><div class="score-box-val ' + ((d.unique_buyers_90d || 0) >= 3 ? 'green' : (d.unique_buyers_90d || 0) >= 1 ? 'cyan' : 'white') + '">' + (d.unique_buyers_90d || 0) + '</div></div>' +
+        '<div class="score-box"><div class="score-box-label">Buyers</div><div class="score-box-val ' + ((d.unique_buyers_90d || 0) >= 3 ? 'green' : (d.unique_buyers_90d || 0) >= 1 ? 'cyan' : 'white') + '">' + SC_CONTRACT.fmt(d.unique_buyers_90d) + '</div></div>' +
         '<div class="score-box"><div class="score-box-label">Dilution</div><div class="score-box-val">' + dilutionBadge + '</div></div>' +
       '</div>' +
 
@@ -475,9 +478,8 @@ function renderInsiderGrid() {
         (d.largest_buy_title ? ' (' + d.largest_buy_title + ')' : '') + '</div>' : '') +
 
       // PoA context
-      (d.poa ? '<div style="font-family:var(--mono);font-size:0.55rem;margin-top:0.3rem;color:var(--muted);">PoA: ' +
+      (d.poa !== null ? '<div style="font-family:var(--mono);font-size:0.55rem;margin-top:0.3rem;color:var(--muted);">PoA: ' +
         '<span style="color:' + (d.poa >= 70 ? 'var(--accent2)' : d.poa >= 55 ? 'var(--accent)' : 'var(--amber)') + '">' + d.poa.toFixed(1) + '%</span>' +
-        (d.poa >= 70 && (d.unique_buyers_90d || 0) > 0 && dilutionClean ? ' · <span style="color:var(--accent2);">Insider + PoA + Clean = strongest signal</span>' : '') +
         '</div>' : '') +
 
       // Recent transactions (collapsed)
@@ -489,7 +491,7 @@ function renderInsiderGrid() {
           return '<div class="txn-row ' + cls + '">' +
             '<span>' + (t.transaction_date || '').slice(5) + '</span>' +
             '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (t.insider_name || '').slice(0, 25) + '</span>' +
-            '<span>' + icon + ' ' + (t.shares || 0).toLocaleString() + ' sh</span>' +
+            '<span>' + icon + ' ' + (SC_CONTRACT.has(t.shares) ? Math.abs(t.shares).toLocaleString() + ' sh' : 'Shares unavailable') + '</span>' +
             '<span>' + fmtDollars(t.value_usd) + '</span>' +
           '</div>';
         }).join('') +
@@ -555,21 +557,21 @@ function renderInsiderGrid() {
         var largestBuy = topBuyers.length > 0 ? topBuyers[0] : null;
         return {
           ticker: s.ticker,
-          conviction_signal: s.conviction_level || 'NEUTRAL',
-          conviction_score: s.conviction_score || 0,
+          conviction_signal: SC_CONTRACT.category(s.conviction_level),
+          conviction_score: SC_CONTRACT.number(s.conviction_score),
           pdufa_date: s.pdufa_date,
-          days_to_pdufa: s.days_to_pdufa,
-          shelf_active: s.shelf_active || false,
-          atm_active: s.atm_active || false,
-          poa: s.poa || 0,
-          grade: s.grade || '—',
-          net_value_90d: Number(s.net_value_90d) || 0,
-          buy_value_90d: Number(s.total_bought_value_90d) || 0,
-          sell_value_90d: Number(s.total_sold_value_90d) || 0,
-          unique_buyers_90d: s.unique_buyers_90d || 0,
-          unique_sellers_90d: s.unique_sellers_90d || 0,
+          days_to_pdufa: SC_CONTRACT.daysUntil(s.pdufa_date),
+          shelf_active: SC_CONTRACT.bool(s.shelf_active),
+          atm_active: SC_CONTRACT.bool(s.atm_active),
+          poa: SC_CONTRACT.probability(s.poa, 'percent').percent,
+          grade: SC_CONTRACT.category(s.grade),
+          net_value_90d: SC_CONTRACT.number(s.net_value_90d),
+          buy_value_90d: SC_CONTRACT.number(s.total_bought_value_90d),
+          sell_value_90d: SC_CONTRACT.number(s.total_sold_value_90d),
+          unique_buyers_90d: SC_CONTRACT.number(s.unique_buyers_90d),
+          unique_sellers_90d: SC_CONTRACT.number(s.unique_sellers_90d),
           is_cluster_buy: s.is_cluster_buy || false,
-          cluster_insiders: s.cluster_insiders || 0,
+          cluster_insiders: SC_CONTRACT.number(s.cluster_insiders),
           csuite_buying: false,
           top_buyers: topBuyers,
           largest_buy_name: largestBuy ? largestBuy.name : null,
@@ -594,8 +596,8 @@ function renderInsiderGrid() {
             insider_name: t.insider_name,
             transaction_date: t.transaction_date,
             transaction_type: t.transaction_code === 'P' ? 'BUY' : 'SELL',
-            shares: Math.abs(t.share_change || 0),
-            value_usd: t.total_value || 0,
+            shares: SC_CONTRACT.number(t.share_change),
+            value_usd: SC_CONTRACT.number(t.total_value),
           });
         });
         console.log('[SC] Loaded ' + txns.length + ' individual transactions');
@@ -613,31 +615,20 @@ function renderInsiderGrid() {
 
       var result = await res.json();
       if (result.events && result.events.length > 0) {
-        INSIDER_DATA = result.events.map(function(e) {
-          var sig = (e.insider_signal || 'NEUTRAL').toUpperCase();
-          var convSignal = sig === 'BULLISH' ? 'STRONG_BUY' : sig === 'POSITIVE' ? 'BUY' :
-                           sig === 'BEARISH' ? 'SELL' : 'NEUTRAL';
-          var score = sig === 'BULLISH' ? 65 : sig === 'POSITIVE' ? 45 : sig === 'BEARISH' ? 10 : 20;
-          var days = daysUntil(e.date);
+        // The event feed carries a signal word, not Form 4 values. It is shown as
+        // such: no score, flows or buyer counts are made up from it.
+        INSIDER_DATA = result.events.map(function(raw) {
+          var e = SC_CONTRACT.event(raw, 'scanner_api'), count = SC_CONTRACT.countdown(e);
           return {
             ticker: e.ticker,
-            conviction_signal: convSignal,
-            conviction_score: score,
-            pdufa_date: e.date,
-            days_to_pdufa: days > 0 ? days : null,
-            shelf_active: e.shelf_active || false,
-            atm_active: e.atm_active || false,
-            poa: Number(e.poa) || 0,
-            grade: e.grade || 'WATCH',
-            net_value_90d: 0,
-            buy_value_90d: 0,
-            sell_value_90d: 0,
-            unique_buyers_90d: 0,
-            is_cluster_buy: false,
-            csuite_buying: false,
-            largest_buy_name: null,
-            largest_buy_value: null,
-            largest_buy_title: null,
+            conviction_signal: { BULLISH: 'BUY', POSITIVE: 'BUY', BEARISH: 'SELL', NEUTRAL: 'NEUTRAL' }[String(e.insider_signal).toUpperCase()] || null,
+            conviction_score: null,
+            pdufa_date: e.date_label,
+            days_to_pdufa: count.past ? null : count.days,
+            shelf_active: e.shelf_active, atm_active: e.atm_active, poa: e.poa, grade: e.grade,
+            net_value_90d: null, buy_value_90d: null, sell_value_90d: null, unique_buyers_90d: null,
+            is_cluster_buy: false, csuite_buying: false,
+            largest_buy_name: null, largest_buy_value: null, largest_buy_title: null
           };
         });
         console.log('[SC] Fallback: loaded ' + INSIDER_DATA.length + ' events from pdufa_events');

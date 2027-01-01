@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-contract.js?v=1"></script>
 <style>
 :root{--navy:#040d1a;--deep:#07152b;--surface:#0b1f3a;--panel:#0f2647;--border:#1a3a5c;--accent:#00d4ff;--accent2:#00ff9d;--amber:#f5a623;--red:#ff4444;--text:#c8dff0;--muted:#5a7a99;--white:#eaf4ff;--mono:'Space Mono',monospace;--serif:'DM Serif Display',serif;--sans:'DM Sans',sans-serif;}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -381,6 +382,8 @@ var SORT_DIR = {};
 // ─── Options Classification Engine ────────────────────────────────────────────
 
 function classifyStructure(poa, stnRisk) {
+  // Without a PoA and an STN tier there is nothing to classify.
+  if (poa === null || !stnRisk) return 'UNCLASSIFIED';
   var stnNorm = (stnRisk || '').toUpperCase().replace(/-/g,' ');
   var isLow   = stnNorm === 'VERY LOW' || stnNorm === 'LOW';
   var isMod   = stnNorm === 'MODERATE';
@@ -423,7 +426,7 @@ function structureDesc(struct, poa, stnRisk, expectedMove) {
     'SYMMETRIC BINARY': 'PoA 40–74% with MODERATE+ STN risk. Neither outcome is dominant enough to bias a directional structure. Event volatility is high; both paths carry meaningful move potential. Symmetric structures (straddle/strangle) reflect this balanced uncertainty. ' + (em ? 'Expected move: ' + em + '.' : ''),
     'INVERSE CATALYST': 'PoA below 40%. Rejection probability dominates. The stock is most likely to move sharply on a rejection scenario. Long puts or bear spreads reflect the structural asymmetry. Note that even high-PoA events can be rejected — this classification reflects quantitative probability, not certainty. ' + (em ? 'Expected move: ' + em + '.' : '')
   };
-  return descs[struct] || 'Classification pending additional data.';
+  return descs[struct] || 'Unavailable: this event has no stored PoA or STN risk, so it is not classified.';
 }
 
 function classifyCrush(stnRisk) {
@@ -438,7 +441,7 @@ function classifyCrush(stnRisk) {
 
 function crushClass(crush) {
   var m = {'NO CRUSH RISK':'crush-none','LOW CRUSH RISK':'crush-low','MODERATE CRUSH RISK':'crush-mod','HIGH CRUSH RISK':'crush-high','EXTREME CRUSH RISK':'crush-extreme'};
-  return m[crush] || 'crush-mod';
+  return m[crush] || '';
 }
 
 function entryWindow(dte) {
@@ -466,10 +469,11 @@ function stnClass(stn) {
   if (s === 'MODERATE') return 'stn-m';
   if (s === 'ELEVATED') return 'stn-e';
   if (s === 'HIGH')     return 'stn-h';
-  return 'stn-m';
+  return '';
 }
 
 function poaClass(poa) {
+  if (poa === null) return '';
   if (poa >= 70) return 'poa-high';
   if (poa >= 55) return 'poa-mod';
   if (poa >= 40) return 'poa-neutral';
@@ -486,7 +490,7 @@ function moveClass(move) {
 
 function gradeClass(grade) {
   var m = {'ELITE':'grade-elite','STRONG':'grade-strong','WATCH':'grade-watch','WEAK':'grade-weak'};
-  return m[(grade||'').toUpperCase()] || 'grade-watch';
+  return m[(grade||'').toUpperCase()] || '';
 }
 
 function fmtMove(move) {
@@ -535,9 +539,9 @@ function renderTable() {
   // Sort
   filtered.sort(function(a,b) {
     if (sortBy === 'dte')   return (a.dte === null ? 9999 : a.dte) - (b.dte === null ? 9999 : b.dte);
-    if (sortBy === 'move')  return Math.abs(parseFloat(b.expected_move)||0) - Math.abs(parseFloat(a.expected_move)||0);
-    if (sortBy === 'poa')   return (b.poa||0) - (a.poa||0);
-    if (sortBy === 'score') return (b.score||0) - (a.score||0);
+    if (sortBy === 'move')  return SC_CONTRACT.by(function(r) { var v = Math.abs(parseFloat(r.expected_move)); return isNaN(v) ? null : v; }, 'desc')(a, b);
+    if (sortBy === 'poa')   return SC_CONTRACT.by('poa', 'desc')(a, b);
+    if (sortBy === 'score') return SC_CONTRACT.by('score', 'desc')(a, b);
     return 0;
   });
 
@@ -566,13 +570,13 @@ function renderTable() {
     var ew = entryWindow(e.dte);
     html += '<tr onclick="openModal(\'' + e.ticker + '\')">';
     html += '<td class="ticker-cell">' + e.ticker + '</td>';
-    html += '<td style="color:var(--text)">' + fmtDate(e.date) + '</td>';
-    html += '<td class="' + dteClass(e.dte) + '">' + (e.dte !== null ? (e.dte <= 0 ? 'TODAY' : e.dte + 'd') : '—') + '</td>';
-    html += '<td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="color:var(--white);font-size:0.68rem;">' + (e.drug||'—') + '</span><br><span style="color:var(--muted);font-size:0.55rem;">' + (e.type||'—') + '</span></td>';
+    html += '<td style="color:var(--text)">' + (e.date ? fmtDate(e.date) : SC_CONTRACT.esc(e.date_label)) + '</td>';
+    html += '<td class="' + dteClass(e.dte) + '">' + (e.dte !== null ? (e.dte < 0 ? 'PASSED' : e.dte === 0 ? 'TODAY' : e.dte + 'd') : 'Window or unknown') + '</td>';
+    html += '<td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="color:var(--white);font-size:0.68rem;">' + SC_CONTRACT.esc(e.drug) + '</span><br><span style="color:var(--muted);font-size:0.55rem;">' + SC_CONTRACT.esc(e.type) + '</span></td>';
     html += '<td class="' + gradeClass(e.grade) + '">' + (e.grade||'—') + '</td>';
-    html += '<td class="' + poaClass(e.poa) + '">' + (e.poa ? e.poa.toFixed(1) + '%' : '—') + '</td>';
+    html += '<td class="' + poaClass(e.poa) + '">' + SC_CONTRACT.pct(e.poa) + '</td>';
     html += '<td class="' + moveClass(e.expected_move) + '">' + fmtMove(e.expected_move) + '</td>';
-    html += '<td class="' + stnClass(e.sell_news_risk) + '">' + (e.sell_news_risk||'—') + '</td>';
+    html += '<td class="' + stnClass(e.sell_news_risk) + '">' + SC_CONTRACT.esc(e.sell_news_risk) + '</td>';
     html += '<td><span class="struct-badge ' + structureClass(e.struct) + '">' + e.struct + '</span></td>';
     html += '<td class="' + crushClass(e.crush) + '">' + e.crush + '</td>';
     html += '<td class="' + ew.cls + '">' + ew.label + '</td>';
@@ -610,9 +614,9 @@ function openModal(ticker) {
   document.getElementById('m-classif-desc').textContent = structDesc;
 
   // Metrics
-  document.getElementById('m-date').textContent = fmtDate(e.date);
+  document.getElementById('m-date').textContent = (e.date ? fmtDate(e.date) : SC_CONTRACT.esc(e.date_label));
   document.getElementById('m-dte-sub').textContent = e.dte !== null ? e.dte + ' days to event' : '—';
-  document.getElementById('m-poa').textContent = e.poa ? e.poa.toFixed(1) + '%' : '—';
+  document.getElementById('m-poa').textContent = SC_CONTRACT.pct(e.poa);
   document.getElementById('m-grade-sub').textContent = 'Grade: ' + (e.grade||'—');
   document.getElementById('m-move').textContent = fmtMove(e.expected_move);
   document.getElementById('m-stn').textContent = e.sell_news_risk || '—';
@@ -623,11 +627,11 @@ function openModal(ticker) {
   // Timing table
   var dte = e.dte;
   var windows = [
-    {range: '> 90d',   label: 'WATCH LIST',      desc: 'IV flat. Monitor setup development. No premium deployment.'},
-    {range: '46–90d',  label: 'PRE-POSITIONING',  desc: 'IV beginning to inflate. Optimal window for structures with defined risk. Theta decay manageable.'},
-    {range: '22–45d',  label: 'ACCUMULATION',     desc: 'IV rising as event approaches. Premium cost increasing. Optimal risk/reward window for most directional structures.'},
+    {range: '> 90d',   label: 'WATCH LIST',      desc: 'IV flat. Event risk is usually not priced in yet.'},
+    {range: '46–90d',  label: 'PRE-POSITIONING',  desc: 'IV often begins to rise. Time decay is slower than it is closer to the event.'},
+    {range: '22–45d',  label: 'ACCUMULATION',     desc: 'IV rising as event approaches. Premium cost usually increases.'},
     {range: '8–21d',   label: 'EVENT WINDOW',     desc: 'Peak IV territory. Long premium cost elevated. Close proximity to binary resolution. High gamma.'},
-    {range: '1–7d',    label: 'GAMMA ZONE',       desc: 'Extreme gamma. Max crush risk on long premium. Maximum risk/reward for lottery-style structures only.'},
+    {range: '1–7d',    label: 'GAMMA ZONE',       desc: 'Extreme gamma. Max crush risk on long premium. A long option can lose its whole premium.'},
   ];
   var currentWindowLabel = entryWindow(dte).label;
   var timingHtml = windows.map(function(w) {
@@ -654,8 +658,8 @@ function openModal(ticker) {
   }
   if (e.shelf_active) optionFlags.push({color:'amber', text:'Active shelf registration — potential ATM offering risk pre-event'});
   if (e.atm_active)   optionFlags.push({color:'amber', text:'ATM program active — continuous dilution pressure on underlying'});
-  if (e.poa >= 80)    optionFlags.push({color:'green', text:'PoA ' + e.poa.toFixed(1) + '% — high probability approval setup'});
-  if (e.poa <= 35)    optionFlags.push({color:'red', text:'PoA ' + (e.poa||0).toFixed(1) + '% — rejection scenario dominates'});
+  if (e.poa !== null && e.poa >= 80) optionFlags.push({color:'green', text:'Model PoA score ' + e.poa.toFixed(1) + '%, uncalibrated'});
+  if (e.poa !== null && e.poa <= 35) optionFlags.push({color:'red', text:'Low model PoA score ' + e.poa.toFixed(1) + '%, uncalibrated'});
   if (e.grade === 'ELITE') optionFlags.push({color:'green', text:'ELITE grade — strongest signal tier in scanner'});
   if (dte !== null && dte <= 7 && dte >= 0) optionFlags.push({color:'amber', text:'Gamma zone — max IV, extreme intraday moves possible on any news'});
 
@@ -671,7 +675,7 @@ function openModal(ticker) {
   }
 
   document.getElementById('m-flags').innerHTML = optionFlags.map(function(f) {
-    return '<span class="opt-flag opt-flag-' + f.color + '">' + f.text + '</span>';
+    return '<span class="opt-flag opt-flag-' + f.color + '">' + SC_CONTRACT.esc(f.text) + '</span>';
   }).join('');
 
   document.getElementById('m-scanner-link').href = '/scanner.html?ticker=' + e.ticker;
@@ -717,30 +721,20 @@ document.addEventListener('keydown', function(e) {
     var result = await res.json();
     var events = result.events || [];
 
-    events.forEach(function(e) {
-      var dte = calcDTE(e.date);
-      var struct = classifyStructure(Number(e.poa) || 0, e.sell_news_risk);
-      var crush  = classifyCrush(e.sell_news_risk);
-
+    events.forEach(function(raw) {
+      var e = SC_CONTRACT.event(raw, 'scanner_api');
       ALL_EVENTS.push({
-        ticker:        e.ticker,
-        drug:          e.drug || '—',
-        indication:    e.indication || '—',
-        company:       e.company_name || '',
-        type:          e.type || '—',
-        date:          e.date || '—',
-        dte:           dte,
-        grade:         (e.grade || 'WATCH').toUpperCase(),
-        poa:           Number(e.poa) || 0,
-        score:         Number(e.score || e.net_edge_score) || 0,
-        sell_news_risk: e.sell_news_risk || '—',
-        expected_move: e.expected_move || null,
-        dilution_risk: e.dilution_risk || '—',
-        shelf_active:  e.shelf_active || false,
-        atm_active:    e.atm_active || false,
-        flags:         e.flags || [],
-        struct:        struct,
-        crush:         crush,
+        ticker: e.ticker, drug: e.drug || 'Unavailable', indication: e.indication || 'Indication unavailable',
+        company: e.company_name || '', type: e.type || 'Unavailable',
+        date: e.date, date_label: e.date_label || 'Unavailable',
+        // A window has no days-to-event, so it is left out of day-based filters.
+        dte: e.date ? SC_CONTRACT.daysUntil(e.date) : null,
+        grade: e.grade ? e.grade.toUpperCase() : 'Unavailable',
+        poa: e.poa, score: e.net_edge_score !== null ? e.net_edge_score : e.score,
+        sell_news_risk: e.sell_news_risk || 'Unavailable', expected_move: e.expected_move || null,
+        dilution_risk: e.dilution_risk || 'Unavailable', shelf_active: e.shelf_active, atm_active: e.atm_active,
+        flags: e.flags.map(String),
+        struct: classifyStructure(e.poa, e.sell_news_risk), crush: classifyCrush(e.sell_news_risk)
       });
     });
 

@@ -8,7 +8,7 @@
   if (window.__SC_SUPPORT_WIDGET_LOADED__) return;
   window.__SC_SUPPORT_WIDGET_LOADED__ = true;
 
-  var SUPPORT_EMAIL = 'dsrackler@gmail.com';
+  var SUPPORT_EMAIL = 'support@submarinecatalyst.com';
   var SUPPORT_LINKEDIN = 'https://www.linkedin.com/in/davis-rackler-008619199';
 
   // ─── STYLES ─────────────────────────────────────────────────────────────

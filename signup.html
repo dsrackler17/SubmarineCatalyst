@@ -151,6 +151,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#050a14">
 <link rel="stylesheet" href="/css/sc-theme.css?v=1">
+<script src="/js/sc-flags.js?v=1" defer></script>
 <script src="/js/sc-ui.js?v=1" defer></script>
 </head>
 <body>
@@ -167,7 +168,7 @@
   <div class="signup-grid">
     <div class="value-side">
       <div class="auth-eyebrow">Pro Access</div>
-      <h1 class="auth-heading">The edge is in<br>the <em>evidence.</em></h1>
+      <h1 class="auth-heading">Start with<br>the <em>evidence.</em></h1>
       <p class="auth-sub">Full scanner output. Every PDUFA event scored across 8 independent risk layers, updated daily, with every call logged publicly.</p>
       <ul class="feature-list">
         <li>PDUFA scanner — 870+ companies, scored and graded daily</li>
@@ -236,6 +237,7 @@
             quantitative tool, not investment advice, and that trading involves substantial risk of loss.
           </label>
         </div>
+        <p id="macro-notice" hidden style="font-size:0.8rem;color:var(--text);margin:0.75rem 0;">Exchange rate data comes from the Bank of Canada and is available free of charge on the Bank of Canada website.</p>
         <button type="submit" class="btn-submit" id="submit-btn" disabled>Create Account &amp; Subscribe</button>
         <p class="auth-note">Billed monthly via Stripe &nbsp;·&nbsp; Cancel anytime</p>
       </form>
@@ -406,7 +408,7 @@
       return { text: 'Password too short. Use at least 8 characters.' };
     }
     if (msg.includes('signup') && (msg.includes('disabled') || msg.includes('not allowed'))) {
-      return { text: 'Signups are temporarily paused. Email dsrackler@gmail.com for early access.' };
+      return { text: 'Signups are temporarily paused. Email support@submarinecatalyst.com for early access.' };
     }
     if (msg.includes('network') || msg.includes('failed to fetch')) {
       return { text: 'Cannot reach the signup server. Check your connection and try again.' };

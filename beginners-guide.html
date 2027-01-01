@@ -121,7 +121,7 @@ footer a:hover{color:var(--accent);}
     <div class="term-name">PDUFA Date</div>
     <div class="term-full">Prescription Drug User Fee Act Target Action Date</div>
     <p class="term-def">The deadline by which the FDA must respond to a drug application. When a pharmaceutical company submits a new drug for approval, the FDA sets a date — typically 10-12 months out — by which they will give their decision. This date is the PDUFA date.</p>
-    <div class="term-example">Example: "RCKT has a PDUFA date of March 28, 2026" means the FDA will decide on RCKT's drug by that date.</div>
+    <div class="term-example">Example: "RCKT has a PDUFA date of March 28, 2026" means the FDA aims to decide by that date. The decision can come earlier: this one came on March 26.</div>
   </div>
   <p>PDUFA dates are the most important catalysts in biotech trading. They're the moments when the FDA says yes or no, and stocks can move 20-100% in either direction within hours. That's why traders plan around them and why Submarine Catalyst scores every one.</p>
   <p>The FDA can act on or before the PDUFA date. Early approvals happen — DNLI was approved days before its scheduled date. The FDA rarely extends beyond the PDUFA date without notifying the company first.</p>
@@ -254,25 +254,25 @@ footer a:hover{color:var(--accent);}
   <div class="term-block term-blue">
     <div class="term-name">Convexity Score</div>
     <p class="term-def">Measures the trade asymmetry — how much the stock could move up relative to how much it could move down. A high convexity score means the potential upside significantly exceeds the potential downside. Factors include proximity to PDUFA date, how depressed the stock price is relative to its 52-week high, short interest (squeeze potential), and market cap.</p>
-    <div class="term-example">A small-cap stock trading at 50% of its 52-week high with 20% short interest has high convexity — the squeeze potential on approval is massive.</div>
+    <div class="term-example">A small-cap stock trading at 50% of its 52-week high with 20% short interest scores high on convexity. The same stock can also lose most of its value on a CRL.</div>
   </div>
 
   <div class="term-block term-blue">
     <div class="term-name">Final Score</div>
-    <p class="term-def">A composite score (0-100) combining the PoA (60% weight) and Convexity (40% weight). This is the scanner's overall assessment of the setup quality — not just whether it gets approved, but whether it's a good trade.</p>
+    <p class="term-def">A composite score (0-100) combining the PoA (60% weight) and Convexity (40% weight). This is the scanner's overall assessment of the setup quality — combining likely approval with the size of the possible move. It is not a recommendation.</p>
   </div>
 
   <div class="term-block term-amber">
     <div class="term-name">STN Risk — Sell-The-News Risk</div>
-    <p class="term-def">A score (0-100) predicting whether an FDA approval will actually move the stock price up. A HIGH STN risk means the approval is likely already priced in and the stock may drop on good news. A LOW STN risk means there's genuine surprise value in the approval and the stock should move up. This score exists because of the RCKT lesson — approval ≠ stock move.</p>
+    <p class="term-def">A score (0-100) that estimates how likely a stock is to fall on good news. A HIGH STN risk means the approval is likely already priced in and the stock may drop on good news. A LOW STN risk means there's genuine surprise value in the approval and the stock should move up. This score exists because of the RCKT lesson — approval ≠ stock move.</p>
     <div class="term-example">Levels: VERY LOW → LOW → MODERATE → ELEVATED → HIGH</div>
   </div>
 
   <div class="term-block term-blue">
     <div class="term-name">Scanner Grades</div>
     <p class="term-def">
-      <code>🚀 ELITE</code> — Final Score ≥ 72. Highest conviction setup. Strong PoA + strong trade asymmetry.<br>
-      <code>⚡ STRONG</code> — Final Score ≥ 58. Above-average setup worth serious consideration.<br>
+      <code>🚀 ELITE</code> — Final Score ≥ 72. The top score band: high PoA and high convexity.<br>
+      <code>⚡ STRONG</code> — Final Score ≥ 58. Above-average score.<br>
       <code>🟡 WATCH</code> — Final Score ≥ 42. Moderate setup. May have good PoA but limited trade asymmetry, or vice versa.<br>
       <code>⚪ WEAK</code> — Final Score < 42. Below-average setup. High risk or low asymmetry.
     </p>
@@ -288,7 +288,7 @@ footer a:hover{color:var(--accent);}
       <code style="color:var(--amber)">⚠️ CAUTIOUS</code> — Elevated risk profile. Multiple warning signals present across risk layers.<br>
       <code style="color:var(--red)">🚨 UNFAVORABLE</code> — Significant negative signals. Approval likely priced in, dilution threat elevated, or TAM insufficient.
     </p>
-    <div class="term-example">RCKT was a textbook UNFAVORABLE setup: HIGH STN Risk, HIGH dilution (active $100M ATM), TAM/Cap of 0.04x (drug market was 25x smaller than the company). The scanner correctly identified this profile — the drug was approved and the stock still dropped 20%.</div>
+    <div class="term-example">RCKT was a textbook UNFAVORABLE setup: HIGH STN Risk, HIGH dilution (active $100M ATM), TAM/Cap of 0.04x (drug market was 25x smaller than the company). The drug was approved and the stock still dropped 20%.</div>
   </div>
 
   <div class="term-block term-blue">
@@ -407,11 +407,11 @@ footer a:hover{color:var(--accent);}
     <p><strong>1. Setup Quality</strong> — The big-picture signal. STRONG SETUP and FAVORABLE mean multiple risk layers are aligned positively. CAUTIOUS and UNFAVORABLE mean warning signals are present. Start here.</p>
     <p><strong>2. PoA Score</strong> — Is approval likely? Above 70% is strong. Below 55% means real CRL risk.</p>
     <p><strong>3. STN Risk</strong> — Will approval actually move the stock? HIGH means approval is likely priced in. LOW means genuine surprise value remains.</p>
-    <p><strong>4. TAM / Cap Ratio</strong> — Can the stock actually move? A 10x+ ratio means massive upside potential. Below 1x means the drug market is smaller than the company — limited room even on good news.</p>
+    <p><strong>4. TAM / Cap Ratio</strong> — Can the stock actually move? A 10x+ ratio means a drug market much larger than the company. Below 1x means the drug market is smaller than the company — limited room even on good news.</p>
     <p><strong>5. Dilution Radar</strong> — Is a capital raise hiding in SEC filings? ATM offerings, 424B5 filings, and shelf registrations near PDUFA dates are the signals that destroy post-approval gains.</p>
-    <p><strong>6. Buyout Probability</strong> — Could this company get acquired? First-in-class orphan drugs with no commercial infrastructure are prime targets for 40-100% acquisition premiums.</p>
+    <p><strong>6. Buyout Probability</strong> — Could this company get acquired? First-in-class orphan drugs with no commercial infrastructure score highest. An acquisition is never certain.</p>
     <p><strong>7. CRL History</strong> — Has this drug been rejected before? CRL-for-CMC is fixable. CRL-for-clinical is risky. Resubmissions have HIGH STN Risk because approval is expected.</p>
-    <p><strong>8. Grade</strong> — ELITE and STRONG setups have the best composite scores. WATCH means proceed with caution.</p>
+    <p><strong>8. Grade</strong> — ELITE and STRONG setups have the highest composite scores. WATCH is the middle band. None is a recommendation.</p>
     <p><strong>9. Flags</strong> — Read every flag. They tell you the specific factors driving the scores.</p>
     <p style="margin-bottom:0;"><strong>10. Deep Dive</strong> — Click any ticker for the full AI-generated analysis with pipeline overview, price scenarios, and buyout assessment.</p>
   </div>

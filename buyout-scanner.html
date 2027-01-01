@@ -77,6 +77,8 @@ footer a{color:var(--muted);text-decoration:none;}footer a:hover{color:var(--acc
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-market.js?v=1"></script>
+<script src="/js/sc-contract.js?v=1"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#050a14">
 <link rel="stylesheet" href="/css/sc-theme.css?v=1">
@@ -90,11 +92,11 @@ footer a{color:var(--muted);text-decoration:none;}footer a:hover{color:var(--acc
 </nav>
 <main>
 <h1>Buyout Scanner</h1>
-<p class="subtitle">Companies with the highest probability of being acquired. Scored across 12 factors: patent cliff urgency from 14 Big Pharma acquirers, partnership history, revenue stage, dilution profile, insider activity, TAM/Cap, and therapeutic area M&A momentum.</p>
+<p class="subtitle">Companies with the highest heuristic acquisition scores. The score is not a probability. Scored across 12 factors: patent cliff urgency from 14 Big Pharma acquirers, partnership history, revenue stage, dilution profile, insider activity, TAM/Cap, and therapeutic area M&A momentum.</p>
 <div class="data-fresh"><span><span class="fresh-dot"></span>Scores: daily 11:08 UTC</span><span>EDGAR: every 6h</span><span>Finnhub: live</span><span>CT.gov: daily</span></div>
 <div class="stats-bar">
 <div class="stat"><div class="stat-val" id="s-total">—</div><div class="stat-label">Scanned</div></div>
-<div class="stat"><div class="stat-val" id="s-high" style="color:var(--accent2)">—</div><div class="stat-label">High Prob</div></div>
+<div class="stat"><div class="stat-val" id="s-high" style="color:var(--accent2)">—</div><div class="stat-label">High Score</div></div>
 <div class="stat"><div class="stat-val" id="s-mod">—</div><div class="stat-label">Moderate</div></div>
 <div class="stat"><div class="stat-val" id="s-approved" style="color:var(--accent2)">—</div><div class="stat-label">Approved</div></div>
 <div class="stat"><div class="stat-val" id="s-pdufa" style="color:var(--amber)">—</div><div class="stat-label">PDUFA</div></div>
@@ -113,15 +115,17 @@ footer a{color:var(--muted);text-decoration:none;}footer a:hover{color:var(--acc
 </main>
 <footer><a href="/" style="font-weight:700;letter-spacing:0.12em;">SUBMARINE CATALYST</a><div>Quantitative research. Not financial advice.</div><div style="display:flex;gap:1.5rem;"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/calendar.html">Calendar</a></div></footer>
 <script>
+var C=SC_CONTRACT;
 var D=[];
 var PRICE_DATA={};
 function isValidTicker(t){if(!t)return false;var s=String(t).trim().toUpperCase();if(!s||s.length>6)return false;return /^[A-Z]{1,5}(?:[.-][A-Z]{1,2}|\d)?$/.test(s);}
-async function polyBulkSnapshot(tickers){if(!SC_CONFIG.polygonApiKey||!tickers||!tickers.length)return{};tickers=tickers.filter(isValidTicker);if(!tickers.length)return{};var out={};for(var i=0;i<tickers.length;i+=250){var ch=tickers.slice(i,i+250);var u='https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers?tickers='+ch.join(',')+'&apiKey='+SC_CONFIG.polygonApiKey;try{var r=await fetch(u);if(!r.ok)continue;var d=await r.json();var rows=d&&(d.tickers||d.results)||[];rows.forEach(function(t){if(!t||!t.ticker)return;var p=(t.lastTrade&&t.lastTrade.p)||(t.day&&t.day.c)||(t.prevDay&&t.prevDay.c)||0;if(!(p>0))return;out[t.ticker]={price:p,todayChange:typeof t.todaysChangePerc==='number'?t.todaysChangePerc:0};});}catch(err){}}return out;}
+async function polyBulkSnapshot(tickers){if(!tickers||!tickers.length)return{};tickers=tickers.filter(isValidTicker);if(!tickers.length)return{};var out={};for(var i=0;i<tickers.length;i+=250){var ch=tickers.slice(i,i+250);var u='/v2/snapshot/locale/us/markets/stocks/tickers?tickers='+ch.join(',');try{var r=await SC_MARKET.get('polygon', u);if(!r.ok)continue;var d=await r.json();var rows=d&&(d.tickers||d.results)||[];rows.forEach(function(t){if(!t||!t.ticker)return;var p=(t.lastTrade&&t.lastTrade.p)||(t.day&&t.day.c)||(t.prevDay&&t.prevDay.c)||0;if(!(p>0))return;out[t.ticker]={price:p,todayChange:typeof t.todaysChangePerc==='number'?t.todaysChangePerc:null};});}catch(err){}}return out;}
 function applyBulkSnapshot(snap){var n=0;Object.keys(snap).forEach(function(tk){if(!PRICE_DATA[tk])PRICE_DATA[tk]={};PRICE_DATA[tk].close=snap[tk].price;PRICE_DATA[tk].todayChange=snap[tk].todayChange;PRICE_DATA[tk]._fromSnapshot=true;n++;});return n;}
-async function fetchPriceData(tickers){if(!SC_CONFIG.polygonApiKey)return;tickers=tickers.filter(isValidTicker);if(!tickers.length)return;var ak=SC_CONFIG.polygonApiKey;var today=new Date();var ago=new Date(today);ago.setDate(ago.getDate()-35);var fd=ago.toISOString().split('T')[0];var td=today.toISOString().split('T')[0];for(var i=0;i<tickers.length;i+=5){var batch=tickers.slice(i,i+5);await Promise.all(batch.map(function(tk){var bU='https://api.polygon.io/v2/aggs/ticker/'+tk+'/range/1/day/'+fd+'/'+td+'?adjusted=true&sort=asc&limit=40&apiKey='+ak;var dU='https://api.polygon.io/v3/reference/tickers/'+tk+'?apiKey='+ak;var hasSnap=PRICE_DATA[tk]&&PRICE_DATA[tk]._fromSnapshot;return Promise.all([fetch(bU).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}),hasSnap?fetch(dU).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}):Promise.resolve(null)]).then(function(rs){var data=rs[0],det=rs[1];if(data&&data.results&&data.results.length>=2){var bars=data.results;var first=bars[0].c,last=bars[bars.length-1].c;var prev=bars.length>=2?bars[bars.length-2].c:last;var cur=(PRICE_DATA[tk]&&PRICE_DATA[tk]._fromSnapshot&&PRICE_DATA[tk].close)||last;var c30=((cur-first)/first)*100;var tdC=((last-prev)/prev)*100;if(!PRICE_DATA[tk])PRICE_DATA[tk]={};if(!PRICE_DATA[tk]._fromSnapshot){PRICE_DATA[tk].close=last;PRICE_DATA[tk].todayChange=tdC;}PRICE_DATA[tk].change30d=c30;}if(det&&det.results){if(!PRICE_DATA[tk])PRICE_DATA[tk]={};if(typeof det.results.market_cap==='number'&&det.results.market_cap>0)PRICE_DATA[tk].market_cap=det.results.market_cap;var sh=det.results.weighted_shares_outstanding||det.results.share_class_shares_outstanding;if(typeof sh==='number'&&sh>0)PRICE_DATA[tk].shares_outstanding=sh;}}).catch(function(){});}));if(i+5<tickers.length)await new Promise(function(r){setTimeout(r,300);});}}
+async function fetchPriceData(tickers){tickers=tickers.filter(isValidTicker);if(!tickers.length)return;var today=new Date();var ago=new Date(today);ago.setDate(ago.getDate()-35);var fd=ago.toISOString().split('T')[0];var td=today.toISOString().split('T')[0];for(var i=0;i<tickers.length;i+=5){var batch=tickers.slice(i,i+5);await Promise.all(batch.map(function(tk){var bU='/v2/aggs/ticker/'+tk+'/range/1/day/'+fd+'/'+td+'?adjusted=true&sort=asc&limit=40';var dU='/v3/reference/tickers/'+tk;var hasSnap=PRICE_DATA[tk]&&PRICE_DATA[tk]._fromSnapshot;return Promise.all([SC_MARKET.get('polygon', bU).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}),hasSnap?SC_MARKET.get('polygon', dU).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}):Promise.resolve(null)]).then(function(rs){var data=rs[0],det=rs[1];if(data&&data.results&&data.results.length>=2){var bars=data.results;var first=bars[0].c,last=bars[bars.length-1].c;var prev=bars.length>=2?bars[bars.length-2].c:last;var cur=(PRICE_DATA[tk]&&PRICE_DATA[tk]._fromSnapshot&&PRICE_DATA[tk].close)||last;var c30=((cur-first)/first)*100;var tdC=((last-prev)/prev)*100;if(!PRICE_DATA[tk])PRICE_DATA[tk]={};if(!PRICE_DATA[tk]._fromSnapshot){PRICE_DATA[tk].close=last;PRICE_DATA[tk].todayChange=tdC;}PRICE_DATA[tk].change30d=c30;}if(det&&det.results){if(!PRICE_DATA[tk])PRICE_DATA[tk]={};if(typeof det.results.market_cap==='number'&&det.results.market_cap>0)PRICE_DATA[tk].market_cap=det.results.market_cap;var sh=det.results.weighted_shares_outstanding||det.results.share_class_shares_outstanding;if(typeof sh==='number'&&sh>0)PRICE_DATA[tk].shares_outstanding=sh;}}).catch(function(){});}));if(i+5<tickers.length)await new Promise(function(r){setTimeout(r,300);});}}
 function applyLiveMarketData(){function liveCap(p){if(!p)return null;if(p.shares_outstanding&&p.close>0)return p.shares_outstanding*p.close;if(typeof p.market_cap==='number'&&p.market_cap>0)return p.market_cap;return null;}var u=0;D.forEach(function(d){var p=PRICE_DATA[d.ticker];if(!p)return;var lc=liveCap(p);if(lc){var oldCap=Number(d.market_cap)||0;var oldTam=Number(d.tam_ratio)||0;var staticTamD=(oldCap>0&&oldTam>0)?oldTam*oldCap:0;d.market_cap=lc;if(staticTamD>0)d.tam_ratio=Math.round((staticTamD/lc)*10)/10;}if(typeof p.change30d==='number')d.price_change_30d=p.change30d;u++;});console.log('[SC] Live data applied to '+u+' rows');}
-function fmt(v){if(!v||v<=0)return'—';if(v>=1e9)return'$'+(v/1e9).toFixed(1)+'B';if(v>=1e6)return'$'+(v/1e6).toFixed(0)+'M';return'$'+Math.round(v).toLocaleString();}
-function pr(poa,lo,hi,c){if(!poa||poa<=0)return'';if(lo&&hi)return Math.round(lo)+'-'+Math.round(hi)+'%';var h=c==='HIGH'?3:c==='MODERATE'?4:5;return Math.max(10,Math.round(poa-h))+'-'+Math.min(95,Math.round(poa+h))+'%';}
+function fmt(v){if(!C.has(v)||v<0)return C.UNAVAILABLE;if(v>=1e9)return'$'+(v/1e9).toFixed(1)+'B';if(v>=1e6)return'$'+(v/1e6).toFixed(0)+'M';return'$'+Math.round(v).toLocaleString();}
+// A PoA range is shown only when the model stored one.
+function pr(d){return C.has(d.poa_low)&&C.has(d.poa_high)?Math.round(d.poa_low)+'-'+Math.round(d.poa_high)+'%':C.pct(d.poa);}
 function render(){
 var q=(document.getElementById('search').value||'').toUpperCase(),rF=document.getElementById('f-risk').value,cF=document.getElementById('f-cap').value,catF=document.getElementById('f-cat').value,sF=document.getElementById('f-sort').value;
 var f=D.filter(function(d){
@@ -131,48 +135,47 @@ if(catF==='approved'&&!d.approved_drug)return false;if(catF==='pdufa'&&!d.has_pd
 if(catF==='urgency'&&!d.acquirer_urgency_top)return false;if(catF==='partner'&&!d.partner_name)return false;
 if(catF==='revenue'&&!(d.revenue_m>1))return false;if(catF==='insider'&&d.insider_signal!=='BULLISH')return false;
 return true;});
-if(sF==='buyout')f.sort(function(a,b){return(b.buyout_score||0)-(a.buyout_score||0);});
-else if(sF==='tam')f.sort(function(a,b){return(b.tam_ratio||0)-(a.tam_ratio||0);});
-else if(sF==='revenue')f.sort(function(a,b){return(b.revenue_m||0)-(a.revenue_m||0);});
-else if(sF==='cap')f.sort(function(a,b){return(b.market_cap||0)-(a.market_cap||0);});
-else if(sF==='approval')f.sort(function(a,b){return(b.approval_date||'').localeCompare(a.approval_date||'');});
+if(sF==='buyout')f.sort(C.by('buyout_score','desc'));
+else if(sF==='tam')f.sort(C.by('tam_ratio','desc'));
+else if(sF==='revenue')f.sort(C.by('revenue_m','desc'));
+else if(sF==='cap')f.sort(C.by('market_cap','desc'));
+else if(sF==='approval')f.sort(C.by('approval_date','desc'));
 else if(sF==='ticker')f.sort(function(a,b){return a.ticker.localeCompare(b.ticker);});
 var ds=f.slice(0,100);
 if(!ds.length){document.getElementById('cards').innerHTML='<div class="empty">No matches.</div>';document.getElementById('rc').textContent='';return;}
 var h='<div class="card-grid">';
 ds.forEach(function(d){
 var lk='/catalyst-detail.html?ticker='+d.ticker;
-var rc=d.buyout_risk==='HIGH'?'risk-high':d.buyout_risk==='ELEVATED'?'risk-elev':d.buyout_risk==='MODERATE'?'risk-mod':'risk-low';
+var rc=d.buyout_risk==='HIGH'?'risk-high':d.buyout_risk==='ELEVATED'?'risk-elev':d.buyout_risk==='MODERATE'?'risk-mod':d.buyout_risk==='LOW'||d.buyout_risk==='UNLIKELY'?'risk-low':'';
 var sc=d.buyout_score>=70?'var(--accent2)':d.buyout_score>=50?'var(--accent)':d.buyout_score>=30?'var(--amber)':'var(--muted)';
 var tc=d.tam_ratio>=10?'var(--accent2)':d.tam_ratio>=3?'var(--accent)':d.tam_ratio>=1?'var(--amber)':d.tam_ratio>0?'var(--red)':'var(--muted)';
 var revc=d.revenue_m>=100?'var(--accent2)':d.revenue_m>=10?'var(--accent)':d.revenue_m>0?'var(--amber)':'var(--muted)';
 var dc={'EXTREME':'var(--red)','HIGH':'var(--red)','MODERATE':'var(--amber)','LOW':'var(--accent2)','MINIMAL':'var(--accent2)'}[d.dilution_risk]||'var(--muted)';
 var ic=d.insider_signal==='BULLISH'?'var(--accent2)':d.insider_signal==='BEARISH'?'var(--red)':'var(--muted)';
-var rwc=d.revenue_m>=50?'var(--accent2)':d.runway_months?d.runway_months<=12?'var(--red)':d.runway_months<=24?'var(--amber)':'var(--accent2)':'var(--muted)';
-var pL='';if(d.has_pdufa&&d.pdufa_date&&d.pdufa_date!=='—'){var dd=Math.round((new Date(d.pdufa_date)-new Date())/864e5);if(dd>=0)pL='<div class="bo-flag" style="color:var(--accent)">PoA: '+pr(d.poa,d.poa_low,d.poa_high,d.data_confidence)+' · '+(d.grade||'WATCH')+' · '+d.pdufa_date+'</div>';}
-var aL='';if(d.approved_drug){aL='<div class="bo-flag" style="color:var(--accent2)">&#10003; '+d.approved_drug.substring(0,25);if(d.months_since_approval)aL+=' · '+d.months_since_approval+'mo';aL+='</div>';}
+var rwc=C.has(d.runway_months)?d.runway_months<=12?'var(--red)':d.runway_months<=24?'var(--amber)':'var(--accent2)':'var(--muted)';
+var pL='';if(d.has_pdufa&&d.pdufa_date&&!d.pdufa_past)pL='<div class="bo-flag" style="color:var(--accent)">PoA: '+pr(d)+' · '+C.esc(C.label(d.grade))+' · '+C.esc(d.pdufa_date)+'</div>';
+var aL='';if(d.approved_drug){aL='<div class="bo-flag" style="color:var(--accent2)">&#10003; '+C.esc(d.approved_drug.substring(0,25));if(C.has(d.months_since_approval))aL+=' · '+d.months_since_approval+'mo';aL+='</div>';}
 var cL='';if(d.ct_nct_id)cL='<div class="bo-flag" style="color:var(--muted)">&#129514; '+d.ct_nct_id+(d.ct_enrollment?' · '+d.ct_enrollment+' enrolled':'')+(d.ct_sites?' · '+d.ct_sites+' sites':'')+'</div>';
-var fL='';if(d.buyout_flags&&d.buyout_flags.length)fL=d.buyout_flags.slice(0,3).map(function(x){return'<div class="bo-flag">'+x.substring(0,55)+'</div>';}).join('');
-var nL='';if(d.news_items&&d.news_items.length){var nn=d.news_items[0];var hl=(nn.headline||nn.title||'').substring(0,50);if(hl)nL='<div class="bo-news">&#128240; '+hl+'</div>';}
+var fL='';if(d.buyout_flags&&d.buyout_flags.length)fL=d.buyout_flags.slice(0,3).map(function(x){return'<div class="bo-flag">'+C.esc(String(x).substring(0,55))+'</div>';}).join('');
+var nL='';if(d.news_items&&d.news_items.length){var nn=d.news_items[0];var hl=(nn.headline||nn.title||'').substring(0,50);if(hl)nL='<div class="bo-news">&#128240; '+C.esc(hl)+'</div>';}
 h+='<div class="bo-card" onclick="window.location.href=\''+lk+'\'">';
-h+='<div class="bo-left"><div class="bo-ticker">'+d.ticker+'</div><div class="bo-company">'+(d.company_name||d.ticker)+'</div>';
-h+='<span class="bo-risk '+rc+'">'+(d.buyout_risk||'—')+'</span>';
+h+='<div class="bo-left"><div class="bo-ticker">'+d.ticker+'</div><div class="bo-company">'+C.esc(d.company_name||d.ticker)+'</div>';
+h+='<span class="bo-risk '+rc+'">'+C.esc(C.label(d.buyout_risk))+'</span>';
 var _ad=d.approval_date&&d.approval_date!=='—'?new Date(d.approval_date):null;
 if(d.approved_drug&&_ad&&!isNaN(_ad.getTime())&&(Date.now()-_ad.getTime())/864e5<=100)h+='<span class="bo-new" title="FDA approval within the last ~3 months">&#9889; NEW APPROVAL</span>';
-h+='<div class="bo-score">Buyout <strong style="color:'+sc+'">'+d.buyout_score+'</strong>/100</div>';
-if(d.acquirer_urgency_top)h+='<div style="font-family:var(--mono);font-size:0.58rem;color:var(--red);margin-top:0.15rem">&#127919; '+d.acquirer_urgency_top+'</div>';
-if(d.partner_name)h+='<div style="font-family:var(--mono);font-size:0.58rem;color:var(--accent);margin-top:0.1rem">&#129309; '+d.partner_name+'</div>';
+h+='<div class="bo-score">Buyout <strong style="color:'+sc+'">'+C.fmt(d.buyout_score,0)+'</strong>'+(C.has(d.buyout_score)?'/100':'')+'</div>';
+if(d.acquirer_urgency_top)h+='<div style="font-family:var(--mono);font-size:0.58rem;color:var(--red);margin-top:0.15rem">&#127919; '+C.esc(d.acquirer_urgency_top)+'</div>';
+if(d.partner_name)h+='<div style="font-family:var(--mono);font-size:0.58rem;color:var(--accent);margin-top:0.1rem">&#129309; '+C.esc(d.partner_name)+'</div>';
 h+='</div>';
 h+='<div class="bo-center">';
-h+='<div class="bo-m"><span class="bo-ml">TAM/Cap</span><span class="bo-mv" style="color:'+tc+'">'+(d.tam_ratio>0?d.tam_ratio+'x':'—')+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">TAM/Cap</span><span class="bo-mv" style="color:'+tc+'">'+C.fmt(d.tam_ratio,1,'x')+'</span></div>';
 h+='<div class="bo-m"><span class="bo-ml">Cap</span><span class="bo-mv">'+fmt(d.market_cap)+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">Revenue</span><span class="bo-mv" style="color:'+revc+'">'+(d.revenue_m>0?'$'+Math.round(d.revenue_m)+'M':'—')+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">Takeout</span><span class="bo-mv">'+(d.market_cap>0?fmt(d.market_cap*1.6):'—')+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">Dilution</span><span class="bo-mv" style="color:'+dc+'">'+(d.dilution_risk||'—')+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">Insider</span><span class="bo-mv" style="color:'+ic+'">'+(d.insider_signal||'—')+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">Runway</span><span class="bo-mv" style="color:'+rwc+'">'+(d.revenue_m>=50?'CF+':d.runway_months&&d.runway_months<999?Math.round(d.runway_months)+'mo':'—')+'</span></div>';
-h+='<div class="bo-m"><span class="bo-ml">30D</span><span class="bo-mv" style="color:'+(d.price_change_30d>0?'var(--accent2)':d.price_change_30d<0?'var(--red)':'var(--muted)')+'">'+(d.price_change_30d?(d.price_change_30d>0?'+':'')+d.price_change_30d.toFixed(1)+'%':'—')+'</span></div>';
-if(d.buyout_timeline)h+='<div class="bo-m" style="grid-column:span 2"><span class="bo-ml">Timeline</span><span class="bo-mv" style="font-size:0.6rem;color:var(--amber)">'+d.buyout_timeline+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">Revenue</span><span class="bo-mv" style="color:'+revc+'">'+C.fmt(d.revenue_m,0,'M','$')+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">Dilution</span><span class="bo-mv" style="color:'+dc+'">'+C.esc(C.label(d.dilution_risk))+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">Insider</span><span class="bo-mv" style="color:'+ic+'">'+C.esc(C.label(d.insider_signal))+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">Runway</span><span class="bo-mv" style="color:'+rwc+'">'+(C.has(d.runway_months)&&d.runway_months<999?Math.round(d.runway_months)+'mo':C.UNAVAILABLE)+'</span></div>';
+h+='<div class="bo-m"><span class="bo-ml">30D</span><span class="bo-mv" style="color:'+(d.price_change_30d>0?'var(--accent2)':d.price_change_30d<0?'var(--red)':'var(--muted)')+'">'+C.signedPct(d.price_change_30d)+'</span></div>';
+if(d.buyout_timeline)h+='<div class="bo-m" style="grid-column:span 2"><span class="bo-ml">Timeline</span><span class="bo-mv" style="font-size:0.6rem;color:var(--amber)">'+C.esc(d.buyout_timeline)+'</span></div>';
 if(d.short_interest>0)h+='<div class="bo-m"><span class="bo-ml">Short %</span><span class="bo-mv" style="color:'+(d.short_interest>15?'var(--red)':d.short_interest>8?'var(--amber)':'var(--muted)')+'">'+d.short_interest.toFixed(1)+'%</span></div>';
 h+='</div>';
 h+='<div class="bo-right">'+aL+pL+cL+fL+nL+'<a href="'+lk+'" class="bo-link" onclick="event.stopPropagation()">View deep dive &#8594;</a></div>';
@@ -190,14 +193,17 @@ var sb=getSupabase();
 try{
 var res=await fetch(SC_CONFIG.supabaseUrl+'/functions/v1/get-scanner-data?view=scanner',{headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'}});
 var r=await res.json();
-if(r.events)r.events.forEach(function(e){D.push({ticker:e.ticker,company_name:e.company_name||e.drug||e.ticker,market_cap_tier:e.market_cap_tier||'UNKNOWN',market_cap:Number(e.market_cap)||Number(e.estimated_market_cap)||0,buyout_score:Number(e.buyout_score)||0,buyout_risk:e.buyout_risk||'UNLIKELY',buyout_flags:e.buyout_flags||[],tam_ratio:Number(e.tam_ratio)||0,partnership_detected:e.partnership_detected||e.has_partnership||false,partner_name:e.partner_name||'',acquirer_urgency_top:e.acquirer_urgency_top||'',buyout_timeline:e.buyout_timeline||'',revenue_m:Number(e.revenue_m)||0,months_since_approval:Number(e.months_since_approval)||0,pdufa_date:e.date||'—',poa:Number(e.poa)||0,grade:e.grade||'WATCH',poa_low:Number(e.poa_low)||0,poa_high:Number(e.poa_high)||0,data_confidence:e.data_confidence||'',dilution_risk:e.dilution_risk||'',insider_signal:e.insider_signal||'',runway_months:Number(e.runway_months)||0,short_interest:Number(e.short_interest)||0,price_change_30d:Number(e.price_change_30d)||0,ct_nct_id:e.ct_nct_id||'',ct_enrollment:Number(e.ct_enrollment)||0,ct_sites:Number(e.ct_sites)||0,news_items:e.news_items||[],has_pdufa:true,approved_drug:'',approval_date:''});});
+if(r.events)r.events.forEach(function(raw){var e=C.event(raw,'scanner_api');D.push({ticker:e.ticker,company_name:e.company_name||e.drug||e.ticker,market_cap_tier:e.market_cap_tier,market_cap:C.has(e.market_cap)?e.market_cap:e.estimated_market_cap,buyout_score:e.buyout_score,buyout_risk:e.buyout_risk,buyout_flags:e.buyout_flags,tam_ratio:e.tam_ratio,partnership_detected:e.partnership_detected,partner_name:C.text(e.partner_name)||'',acquirer_urgency_top:C.text(e.acquirer_urgency_top)||'',buyout_timeline:C.text(e.buyout_timeline)||'',revenue_m:e.revenue_m,months_since_approval:e.months_since_approval,pdufa_date:e.date_label,pdufa_past:C.countdown(e).past,poa:e.poa,poa_low:e.poa_range_low,poa_high:e.poa_range_high,grade:e.grade,dilution_risk:e.dilution_risk,insider_signal:e.insider_signal,runway_months:e.runway_trustworthy===false?null:e.runway_months,short_interest:e.short_interest,price_change_30d:e.price_change_30d,ct_nct_id:C.text(e.ct_nct_id)||'',ct_enrollment:e.ct_enrollment,ct_sites:e.ct_sites,news_items:e.news_items,has_pdufa:true,approved_drug:'',approval_date:''});});
 }catch(e){console.warn('PDUFA load:',e);}
 try{
 var{data:ap}=await sb.from('biotech_universe').select('ticker,company_name,market_cap_tier,last_approval_date,approved_drug,approved_indication,buyout_score,buyout_risk,buyout_flags,drug_tam_billions,estimated_market_cap,revenue_m,acquirer_urgency_top,partner_name,has_partnership,buyout_timeline,buyout_timeline_months,months_since_approval,buyout_probability_pct,news_items,cmc_risk,dilution_risk,insider_signal,runway_months,price_change_30d,short_interest,chart_pattern,current_price,ct_nct_id,ct_enrollment,ct_sites,cash_on_hand,rsi_14d').eq('is_acquired',false).eq('active',true).order('buyout_score',{ascending:false}).limit(500);
 if(ap){var ex={};D.forEach(function(d){ex[d.ticker]=d;});
-ap.forEach(function(c){var tam=Number(c.drug_tam_billions)||0;var mc=Number(c.estimated_market_cap)||0;var tr=(tam>0&&mc>0)?Math.round((tam*1e9/mc)*10)/10:0;
-if(!ex[c.ticker]){var e={ticker:c.ticker,company_name:c.company_name||c.ticker,market_cap_tier:c.market_cap_tier||'SMALL',market_cap:mc,buyout_score:Number(c.buyout_score)||45,buyout_risk:c.buyout_risk||'MODERATE',buyout_flags:c.buyout_flags||[],tam_ratio:tr,partnership_detected:c.has_partnership||false,partner_name:c.partner_name||'',acquirer_urgency_top:c.acquirer_urgency_top||'',buyout_timeline:c.buyout_timeline||'',revenue_m:Number(c.revenue_m)||0,months_since_approval:Number(c.months_since_approval)||0,pdufa_date:'—',poa:0,grade:c.buyout_score>=70?'STRONG':'WATCH',poa_low:0,poa_high:0,data_confidence:'',dilution_risk:c.dilution_risk||'',insider_signal:c.insider_signal||'',runway_months:Number(c.runway_months)||0,short_interest:Number(c.short_interest)||0,price_change_30d:Number(c.price_change_30d)||0,ct_nct_id:c.ct_nct_id||'',ct_enrollment:Number(c.ct_enrollment)||0,ct_sites:Number(c.ct_sites)||0,news_items:c.news_items||[],has_pdufa:false,approved_drug:c.approved_drug||'',approval_date:c.last_approval_date||''};D.push(e);ex[c.ticker]=e;
-}else{var x=ex[c.ticker];if(c.approved_drug)x.approved_drug=c.approved_drug;if(c.last_approval_date)x.approval_date=c.last_approval_date;if(!x.tam_ratio&&tr)x.tam_ratio=tr;if(!x.market_cap&&mc)x.market_cap=mc;if(!x.revenue_m&&c.revenue_m)x.revenue_m=Number(c.revenue_m)||0;if(!x.acquirer_urgency_top&&c.acquirer_urgency_top)x.acquirer_urgency_top=c.acquirer_urgency_top;if(!x.partner_name&&c.partner_name)x.partner_name=c.partner_name;if(!x.buyout_timeline&&c.buyout_timeline)x.buyout_timeline=c.buyout_timeline;if(c.months_since_approval)x.months_since_approval=Number(c.months_since_approval);if(c.buyout_flags&&c.buyout_flags.length&&(!x.buyout_flags||!x.buyout_flags.length))x.buyout_flags=c.buyout_flags;if(c.news_items&&c.news_items.length&&(!x.news_items||!x.news_items.length))x.news_items=c.news_items;if(c.dilution_risk&&!x.dilution_risk)x.dilution_risk=c.dilution_risk;if(c.insider_signal&&!x.insider_signal)x.insider_signal=c.insider_signal;if(c.runway_months&&!x.runway_months)x.runway_months=Number(c.runway_months)||0;if(c.price_change_30d&&!x.price_change_30d)x.price_change_30d=Number(c.price_change_30d)||0;if(c.short_interest&&!x.short_interest)x.short_interest=Number(c.short_interest)||0;if(c.ct_nct_id&&!x.ct_nct_id)x.ct_nct_id=c.ct_nct_id;if(c.ct_enrollment&&!x.ct_enrollment)x.ct_enrollment=Number(c.ct_enrollment)||0;if(c.ct_sites&&!x.ct_sites)x.ct_sites=Number(c.ct_sites)||0;if(Number(c.buyout_score)>x.buyout_score){x.buyout_score=Number(c.buyout_score);x.buyout_risk=c.buyout_risk;}}
+ap.forEach(function(raw){var c=C.event(raw,'scanner_api'),x=ex[c.ticker],tam=c.drug_tam_billions,mc=c.estimated_market_cap;
+var u={company_name:c.company_name||c.ticker,market_cap_tier:c.market_cap_tier,market_cap:mc,buyout_score:c.buyout_score,buyout_risk:c.buyout_risk,buyout_flags:c.buyout_flags,tam_ratio:tam>0&&mc>0?Math.round(tam*1e10/mc)/10:null,partnership_detected:c.partnership_detected,partner_name:C.text(c.partner_name)||'',acquirer_urgency_top:C.text(c.acquirer_urgency_top)||'',buyout_timeline:C.text(c.buyout_timeline)||'',revenue_m:c.revenue_m,months_since_approval:c.months_since_approval,dilution_risk:c.dilution_risk,insider_signal:c.insider_signal,runway_months:c.runway_months,short_interest:c.short_interest,price_change_30d:c.price_change_30d,ct_nct_id:C.text(c.ct_nct_id)||'',ct_enrollment:c.ct_enrollment,ct_sites:c.ct_sites,news_items:c.news_items,approved_drug:C.text(c.approved_drug)||'',approval_date:C.text(c.last_approval_date)||''};
+// A company with no event has no PoA and no event grade. None is inferred.
+if(!x){x=Object.assign({ticker:c.ticker,pdufa_date:null,pdufa_past:false,poa:null,poa_low:null,poa_high:null,grade:null,has_pdufa:false},u);D.push(x);ex[c.ticker]=x;}
+// Event values win; the company row only fills what is missing. Zero is a value.
+else Object.keys(u).forEach(function(k){var v=x[k];if(v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length))x[k]=u[k];});
 });}
 }catch(e){console.warn('Universe load:',e);}
 document.getElementById('s-total').textContent=D.length;
@@ -208,7 +214,7 @@ document.getElementById('s-pdufa').textContent=D.filter(function(d){return d.has
 document.getElementById('s-urgency').textContent=D.filter(function(d){return d.acquirer_urgency_top;}).length;
 render();
 // ─── Live Polygon: bulk snapshot first (live prices/today change), then per-ticker bars+ref (30d trend, live cap from shares×price)
-if(SC_CONFIG.polygonApiKey&&D.length){
+if(D.length){
 var tickers=D.map(function(d){return d.ticker;}).filter(function(t,i,a){return a.indexOf(t)===i;});
 // Chain: snapshot must land before per-ticker fetches fire so the reference-data gate (_fromSnapshot) is unlocked
 polyBulkSnapshot(tickers).then(function(snap){var n=applyBulkSnapshot(snap);console.log('[SC] Bulk snapshot: '+n+' tickers priced');applyLiveMarketData();render();return fetchPriceData(tickers);}).then(function(){applyLiveMarketData();render();console.log('[SC] Polygon detail data complete');});

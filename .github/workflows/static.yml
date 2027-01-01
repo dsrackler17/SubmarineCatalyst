@@ -33,11 +33,17 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Copy public files only
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          grep -v '^#' .assetsignore > "$RUNNER_TEMP/exclude"
+          rsync -a --exclude-from="$RUNNER_TEMP/exclude" ./ "$RUNNER_TEMP/site/"
+          test -f "$RUNNER_TEMP/site/index.html" && test -f "$RUNNER_TEMP/site/CNAME"
+          test ! -e "$RUNNER_TEMP/site/backend"
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: '.'
+          path: ${{ runner.temp }}/site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

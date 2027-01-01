@@ -157,6 +157,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#050a14">
 <link rel="stylesheet" href="/css/sc-theme.css?v=1">
+<script src="/js/sc-flags.js?v=1" defer></script>
 <script src="/js/sc-ui.js?v=1" defer></script>
 </head>
 <body>
@@ -222,9 +223,9 @@
     </div>
 
     <div class="stat-strip">
-      <div class="stat-cell"><div class="stat-label">Strong+ Setups</div><div class="stat-val green" id="stat-elite">—</div><div class="stat-sub">Net Edge ≥ 58</div></div>
+      <div class="stat-cell"><div class="stat-label">Strong+ scores</div><div class="stat-val green" id="stat-elite">—</div><div class="stat-sub">Net Edge ≥ 58</div></div>
       <div class="stat-cell"><div class="stat-label">≤ 30 Days Out</div><div class="stat-val cyan" id="stat-30d">—</div><div class="stat-sub">active window</div></div>
-      <div class="stat-cell"><div class="stat-label">Avg PoA</div><div class="stat-val white" id="stat-poa">—</div><div class="stat-sub">calendar average</div></div>
+      <div class="stat-cell"><div class="stat-label">Avg PoA</div><div class="stat-val white" id="stat-poa">—</div><div class="stat-sub" id="stat-poa-n">calendar average</div></div>
       <div class="stat-cell"><div class="stat-label">Companies</div><div class="stat-val white" id="stat-scan">—</div><div class="stat-sub">unique tickers</div></div>
     </div>
 
@@ -235,7 +236,7 @@
       </div>
       <div style="display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;align-items:center;">
         <select id="scanner-sort" onchange="renderScanner()" style="font-family:var(--mono);font-size:0.68rem;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:0.4rem 0.75rem;">
-          <option value="score" selected>Sort: Net Edge ↓ (best setups)</option>
+          <option value="score" selected>Sort: Net Edge ↓ (highest first)</option>
           <option value="poa">Sort: PoA ↓</option>
           <option value="date_asc">Sort: Soonest First</option>
           <option value="innovation">Sort: Innovation ↓</option>
@@ -411,7 +412,7 @@
         <div style="font-family:var(--sans);font-size:0.85rem;color:var(--text);line-height:1.7;margin-bottom:0.85rem;">Billing questions, access issues, feature requests, feedback — I answer email personally, usually within a few hours.</div>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
           <a href="/contact.html" class="btn-portal">💬 Contact Page →</a>
-          <a href="mailto:dsrackler@gmail.com" class="btn-portal">✉️ Email Me</a>
+          <a href="mailto:support@submarinecatalyst.com" class="btn-portal">✉️ Email Me</a>
           <a href="https://www.linkedin.com/in/davis-rackler-008619199" target="_blank" rel="noopener" class="btn-portal">💼 LinkedIn</a>
         </div>
       </div>
@@ -434,6 +435,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js?v=3"></script>
+<script src="/js/sc-market.js?v=1"></script>
+<script src="/js/sc-contract.js?v=1"></script>
+<script src="/js/sc-verify.js?v=1"></script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
 // CORE STATE + HELPERS — defined FIRST so everything downstream can use them
@@ -448,219 +452,29 @@ function isValidTicker(t) {
   return /^[A-Z]{1,5}(?:[.-][A-Z]{1,2}|\d)?$/.test(s);
 }
 
-var MANUAL_CMC_OVERRIDES = {
-  'GRCE': { cmo_audit_flag: true },
-};
+// Indication, STN, CMC and innovation overrides that used to be hard-coded here
+// are now unreviewed proposals (backend/seed/legacy_overrides.json). Display uses
+// stored values only; corrections arrive as reviewed revisions.
 
-var MANUAL_STN_OVERRIDES = {
-  'SNY|2026-04-23':  { stn_score: 12, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'SNY|2026-04-27':  { stn_score: 8,  first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'SNY|2026-04-29':  { stn_score: 8,  first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'SNY|2026-07-23':  { stn_score: 12, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'MRK|2026-04-28':  { stn_score: 15, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'MRK|2026-06-19':  { stn_score: 18, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'MRK|2026-08-17':  { stn_score: 15, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'MRK|2026-09-21':  { stn_score: 15, first_time_approver: false, cap_tier: 'MEGA' },
-  'MRK|2026-10-04':  { stn_score: 15, first_time_approver: false, cap_tier: 'MEGA' },
-  'MRK|2026-10-10':  { stn_score: 15, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'AZN|2026-04-30':  { stn_score: 22, first_time_approver: false, cap_tier: 'MEGA' },
-  'BIIB|2026-05-24': { stn_score: 25, first_time_approver: false, is_label_expansion: true, cap_tier: 'LARGE' },
-  'PFE|2026-08-17':  { stn_score: 18, first_time_approver: false, is_label_expansion: true, cap_tier: 'MEGA' },
-  'BMY|2026-08-17':  { stn_score: 22, first_time_approver: false, cap_tier: 'MEGA' },
-  'GILD|2026-12-23': { stn_score: 22, first_time_approver: false, cap_tier: 'MEGA' },
-  'GSK|2026-06-18':  { stn_score: 20, first_time_approver: false, cap_tier: 'MEGA' },
-  'RHHBY|2026-12-18':{ stn_score: 20, first_time_approver: false, cap_tier: 'MEGA' },
-  'IONS|2026-06-30': { stn_score: 35, first_time_approver: false, cap_tier: 'LARGE' },
-  'IONS|2026-09-22': { stn_score: 35, first_time_approver: false, cap_tier: 'LARGE' },
-  'EXEL|2026-12-03': { stn_score: 35, first_time_approver: false, cap_tier: 'MID' },
-  'AXSM|2026-04-30': { stn_score: 28, first_time_approver: false, is_label_expansion: true, cap_tier: 'MID' },
-  'ARGX|2026-05-10': { stn_score: 30, first_time_approver: false, is_label_expansion: true, cap_tier: 'LARGE' },
-  'ZLAB|2026-05-10': { stn_score: 35, first_time_approver: false, is_label_expansion: true, cap_tier: 'MID' },
-  'VTRS|2026-07-30': { stn_score: 18, first_time_approver: false, is_label_expansion: true, cap_tier: 'LARGE' },
-  'VTRS|2026-10-17': { stn_score: 18, first_time_approver: false, is_label_expansion: true, cap_tier: 'LARGE' },
-  'MNKD|2026-05-29': { stn_score: 38, first_time_approver: false, is_label_expansion: true, cap_tier: 'SMALL' },
-  'MNKD|2026-07-26': { stn_score: 38, first_time_approver: false, is_label_expansion: true, cap_tier: 'SMALL' },
-  'LNTH|2026-06-29': { stn_score: 42, first_time_approver: false, cap_tier: 'MID' },
-  'LNTH|2026-08-13': { stn_score: 42, first_time_approver: false, cap_tier: 'MID' },
-  'MRNA|2026-08-05': { first_time_approver: false, cap_tier: 'LARGE' },
-  'IRD|2026-10-17':  { stn_score: 32, first_time_approver: false, is_label_expansion: true, cap_tier: 'SMALL' }
-};
-
-function daysUntil(dateStr) {
-  var today = new Date(); today.setHours(0,0,0,0);
-  return Math.round((new Date(dateStr) - today) / 86400000);
-}
-function daysPill(days) {
-  if (days < 0) return '<span class="days-pill days-far">RESOLVED</span>';
-  var cls = days <= 7 ? 'days-hot' : days <= 30 ? 'days-warm' : 'days-watch';
-  return '<span class="days-pill ' + cls + '">' + days + 'd</span>';
+function daysPill(d) {
+  var c = SC_CONTRACT.countdown(d);
+  if (c.days === null) return '<span class="days-pill days-far">DATE UNAVAILABLE</span>';
+  if (c.past) return '<span class="days-pill days-far">DATE PASSED</span>';
+  var cls = c.days <= 7 ? 'days-hot' : c.days <= 30 ? 'days-warm' : 'days-watch';
+  return '<span class="days-pill ' + cls + '">' + c.text + '</span>';
 }
 function gradeClass(g) { return {ELITE:'elite',STRONG:'strong',WATCH:'watch',WEAK:'weak'}[g]||'weak'; }
 function gradeBadge(g) {
   var m = {ELITE:['grade-elite','🚀 ELITE'],STRONG:['grade-strong','⚡ STRONG'],WATCH:['grade-watch','🟡 WATCH'],WEAK:['grade-weak','⚪ WEAK']};
-  var pair = m[g]||['grade-weak',g];
+  var pair = m[g]||['grade-weak',g ? SC_CONTRACT.esc(g) : 'GRADE UNAVAILABLE'];
   return '<span class="card-grade ' + pair[0] + '">' + pair[1] + '</span>';
-}
-
-function computeNetEdge(d) {
-  var base = Number(d.net_edge_score) || Number(d.score) || 0;
-  var inn = Number(d.innovation_score) || 0;
-  if (inn > 0) {
-    base += (inn - 50) * 0.15;
-  }
-  var stnNum = deriveStnScore(d);
-  if (stnNum > 50) {
-    base += Math.min(8, (stnNum - 50) * 0.20);
-  }
-  return Math.max(0, Math.min(100, Math.round(base * 10) / 10));
-}
-
-function deriveStnScore(d) {
-  if (!d) return 50;
-  var stnKey = d.ticker + '|' + d.date;
-  var ovr = MANUAL_STN_OVERRIDES[stnKey];
-  if (ovr && typeof ovr.stn_score === 'number') {
-    return Math.max(0, Math.min(100, Math.round(ovr.stn_score)));
-  }
-  var server = d.stn_score != null ? Number(d.stn_score) : NaN;
-  if (isFinite(server) && server >= 0) {
-    return Math.max(0, Math.min(100, Math.round(server)));
-  }
-  var score = 50;
-  var marketCap = Number(d.estimated_market_cap) || 0;
-  var capB = marketCap / 1e9;
-  var type = String(d.type || '').toUpperCase();
-  var isSupplement = type.indexOf('SNDA') >= 0 || type.indexOf('SUPPLEMENT') >= 0 || type.indexOf('SBLA') >= 0
-                  || (ovr && ovr.is_label_expansion === true);
-  if (marketCap > 0 && marketCap < 200e6)      score += 10;
-  else if (marketCap > 0 && marketCap < 500e6) score += 6;
-  if (d.cmo_audit_flag) score += 10;
-  var fc = String(d.formulation_class || '');
-  if (fc === 'CELL_THERAPY' || fc === 'GENE_THERAPY') score += 8;
-  else if (fc === 'NANOPARTICLE')                      score += 6;
-  else if (fc === 'BIOLOGIC')                          score += 3;
-  if (marketCap > 0 && marketCap < 500e6 &&
-      (fc === 'NANOPARTICLE' || fc === 'CELL_THERAPY' || fc === 'GENE_THERAPY')) {
-    score += 5;
-  }
-  var p = (typeof PRICE_DATA !== 'undefined') ? PRICE_DATA[d.ticker] : null;
-  var p30 = p && typeof p.change30d === 'number' ? p.change30d : Number(d.price_change_30d);
-  if (isFinite(p30)) {
-    if (p30 >= 50)      score += 15;
-    else if (p30 >= 30) score += 8;
-    else if (p30 >= 15) score += 4;
-  }
-  var p90 = Number(d.price_change_90d);
-  if (isFinite(p90)) {
-    if (p90 >= 150)     score += 15;
-    else if (p90 >= 80) score += 8;
-  }
-  if (d.atm_active)                   score += 8;
-  else if (d.shelf_active)            score += 4;
-  var rw = Number(d.runway_months);
-  if (isFinite(rw) && rw > 0 && rw < 12) score += 6;
-  if (d.runway_trustworthy === false)    score += 10;
-  var rsi = Number(d.rsi_14d);
-  if (isFinite(rsi) && rsi > 0) {
-    if (rsi >= 85)      score += 12;
-    else if (rsi >= 75) score += 6;
-  }
-  if (d.volume_climax_flag) score += 8;
-  var prox = Number(d.analyst_target_proximity_pct);
-  if (isFinite(prox) && prox > 0) {
-    if (prox >= 100)    score += 6;
-    else if (prox >= 95) score += 4;
-  }
-  var firstTimer = ovr && typeof ovr.first_time_approver === 'boolean' ? ovr.first_time_approver : d.first_time_approver;
-  if (firstTimer)  score += 8;
-  if (d.pdufa_is_friday_pm)   score += 5;
-  if (d.is_505b2)             score += 6;
-  if (capB >= 100 && isSupplement)      score -= 25;
-  else if (capB >= 50 && isSupplement)  score -= 20;
-  else if (capB >= 10 && isSupplement)  score -= 12;
-  var rev = Number(d.revenue_m) || 0;
-  if (marketCap > 0 && rev > 0) {
-    var revCap = rev / (marketCap / 1e6);
-    if (revCap >= 0.25)      score -= 10;
-    else if (revCap >= 0.15) score -= 5;
-  }
-  if (isFinite(p30) && p30 >= -5 && p30 <= 5 &&
-      isFinite(p90) && p90 >= -10 && p90 <= 10) score -= 6;
-  if (isFinite(p90) && p90 <= -20)              score -= 8;
-  if (isFinite(p30)) {
-    if (p30 <= -40)      score -= 20;
-    else if (p30 <= -25) score -= 12;
-    else if (p30 <= -15) score -= 6;
-  }
-  if (isFinite(rsi) && rsi > 0 && rsi <= 35)    score -= 6;
-  if (isFinite(prox) && prox > 0) {
-    if (prox <= 55)      score -= 10;
-    else if (prox <= 70) score -= 5;
-  }
-  if (d.is_first_in_class) score -= 8;
-  var tamExp = Number(d.tam_expansion_pct) || 0;
-  if (tamExp >= 100)     score -= 10;
-  else if (tamExp >= 50) score -= 6;
-  var innScore = Number(d.innovation_score) || 0;
-  if (innScore >= 80)      score -= 12;
-  else if (innScore >= 65) score -= 8;
-  else if (innScore >= 55) score -= 4;
-  var recMean = Number(d.analyst_recommendation_mean);
-  if (isFinite(recMean) && recMean >= 3.5) score -= 4;
-  if (d.is_nce && !d.is_505b2) score -= 3;
-  return Math.max(0, Math.min(100, Math.round(score)));
-}
-
-var DRUG_INDICATION_OVERRIDE = {
-  'tolebrutinib':'Multiple Sclerosis','lecanemab':"Alzheimer's Disease",'leqembi':"Alzheimer's Disease",
-  'sabirnetug':"Alzheimer's Disease",'acu193':"Alzheimer's Disease",'zilganersen':'Alexander Disease',
-  'olezarsen':'Familial Chylomicronemia Syndrome','ulixacaltamide':'Essential Tremor',
-  'nimodipine':'Subarachnoid Hemorrhage','auvelity':'Major Depressive Disorder',
-  'dexmethylphenidate':'ADHD','igalmi':'Agitation (Bipolar/Schizophrenia)',
-  'vepdegestrant':'ER+ HER2- Breast Cancer','gedatolisib':'HR+ HER2- Breast Cancer',
-  'camizestrant':'ER+ HER2- Breast Cancer','giredestrant':'ER+ HER2- Breast Cancer',
-  'iberdomide':'Multiple Myeloma','anitocabtagene':'Multiple Myeloma','anito-cel':'Multiple Myeloma',
-  'zidesamtinib':'ROS1+ NSCLC','augtyro':'ROS1+ / NTRK+ NSCLC','ivonescimab':'Non-Small Cell Lung Cancer',
-  'zanzalintinib':'Renal Cell Carcinoma','bezuclastinib':'Systemic Mastocytosis',
-  'ameluz':'Actinic Keratosis','edotreotide':'Neuroendocrine Tumor Imaging',
-  'efgartigimod':'Myasthenia Gravis','vyvgart':'Myasthenia Gravis',
-  'imsidolimab':'Generalized Pustular Psoriasis','atacicept':'IgA Nephropathy',
-  'molbreevi':'Autoimmune Pulmonary Alveolar Proteinosis','tzield':'Type 1 Diabetes',
-  'teplizumab':'Type 1 Diabetes','lifyorli':"Cushing's Syndrome",'relacorilant':"Cushing's Syndrome",
-  'lorundrostat':'Hypertension','pariglasgene':'Ornithine Transcarbamylase Deficiency',
-  'brecaparvovec':'Ornithine Transcarbamylase Deficiency','ino-3107':'Recurrent Respiratory Papillomatosis',
-  'deramiocel':'Duchenne Muscular Dystrophy','tebipenem':'Complicated UTI',
-  'mrna-1010':'Seasonal Influenza','clesrovimab':'RSV Prevention (Infant)',
-  'enflonsia':'RSV Prevention (Infant)','furoscix':'Heart Failure (Congestion)',
-  'oxylanthanum':'Hyperphosphatemia (ESRD)','norelgestromin':'Contraception (Transdermal)',
-  'syfovre':'Geographic Atrophy','vrdn-001':'Thyroid Eye Disease','veligrotug':'Thyroid Eye Disease'
-};
-
-function fixIndication(d) {
-  if (!d || !d.drug) return;
-  var indRaw = String(d.indication || '').trim();
-  if (!indRaw || /^(pending|null|unknown|other)$/i.test(indRaw)) {
-    d.indication = '—';
-  }
-  var drugLower = String(d.drug).toLowerCase();
-  var keys = Object.keys(DRUG_INDICATION_OVERRIDE).sort(function(a, b) { return b.length - a.length; });
-  for (var i = 0; i < keys.length; i++) {
-    if (drugLower.indexOf(keys[i]) >= 0) {
-      d.indication = DRUG_INDICATION_OVERRIDE[keys[i]];
-      return;
-    }
-  }
-  if (d.indication === 'Infectious') {
-    var infectiousLike = /mrna|vaccine|tebipenem|clesrovimab|enflonsia|antibiotic|antiviral|bacteri|viral|flu|covid|rsv|hpv|hiv|sepsis|pneumon|infect/i;
-    if (!infectiousLike.test(d.drug)) d.indication = '—';
-  }
 }
 
 function isBrokenRow(d) {
   if (!d) return true;
   var drug = String(d.drug || '').trim();
   var ticker = String(d.ticker || '').trim().toUpperCase();
-  if (!ticker || !d.date) return true;
+  if (!ticker || !d.date_from) return true;
   if (!drug) return true;
   var drugU = drug.toUpperCase();
   if (drugU === ticker) return true;
@@ -671,27 +485,22 @@ function isBrokenRow(d) {
   if (ticker === 'MGNX' && /tzield|teplizumab|margenza/i.test(drug)) return true;
   if (ticker === 'MRK'  && drugU === 'IDVYNSO') return true;
 
-  // v2: unscored pipeline row detection
-  // Rows that came through the resolver but were never scored have:
-  //   PoA = 0, Dilution = UNKNOWN, Net Edge ~ 0-2, indication = "—" or empty
-  // These are NOT real catalysts ready for the scanner — hide them.
-  var poa = Number(d.poa) || 0;
-  var netEdge = Number(d.net_edge_score) || Number(d.score) || 0;
-  var dilutionRisk = String(d.dilution_risk || '').toUpperCase();
-  var ind = String(d.indication || '').trim();
-  var indEmpty = !ind || ind === '—' || /^(unknown|null|pending|other)$/i.test(ind);
-  if (poa === 0 && netEdge < 5 && (dilutionRisk === 'UNKNOWN' || dilutionRisk === '') && indEmpty) {
-    return true;
-  }
-
-  return false;
+  // Pipeline rows that were never scored: every model field and the indication
+  // are missing. They stay hidden, but are counted under the grid. A stored
+  // zero is a value, so it never hides a row.
+  return isUnscoredRow(d);
 }
+function isUnscoredRow(d) {
+  return d.poa === null && d.net_edge_score === null && d.score === null && !d.dilution_risk && !d.indication;
+}
+
 
 function isPlaceholderDrug(s) {
   if (!s) return true;
   var t = String(s).trim();
   if (!t) return true;
   if (/^(placeholder|tbd|unknown|pending|null|drug)$/i.test(t)) return true;
+  if (!SC_CONTRACT.drugNamed(t)) return true;
   if (/pending\s+resolution/i.test(t)) return true;
   if (/name\s+pending/i.test(t)) return true;
   if (/^STN[\s-]?\d+$/i.test(t)) return true;
@@ -801,21 +610,21 @@ function resolveDrugName(d) {
 
 function buildCardDrugLabel(d) {
   var raw = String(d.drug || '').trim();
-  var type = String(d.type || 'PDUFA').trim();
-  var ticker = String(d.ticker || '').toUpperCase();
+  var type = SC_CONTRACT.esc(String(d.type || 'PDUFA').trim());
+  var ticker = SC_CONTRACT.esc(String(d.ticker || '').toUpperCase());
   if (isPlaceholderDrug(raw)) {
-    return { html: '<span style="color:var(--muted);font-style:italic;">Undisclosed ' + type + ' filing — ' + ticker + ' has not publicly named the candidate</span>' };
+    return { html: '<span style="color:var(--muted);font-style:italic;">Drug not identified in our data</span>' };
   }
   var resolved = resolveDrugName(d);
   if (resolved.confident && resolved.name && !isPlaceholderDrug(resolved.name)) {
-    return { html: resolved.name };
+    return { html: SC_CONTRACT.esc(resolved.name) };
   }
   var ind = String(d.indication || '').trim();
   var indU = ind.toUpperCase();
   if (ind && indU !== 'UNKNOWN' && indU !== 'INFECTIOUS' && indU !== 'NULL' && indU !== 'PENDING' && ind !== '—') {
-    return { html: 'Undisclosed ' + ind + ' candidate <span style="color:var(--muted);font-style:italic;font-size:0.72rem;">(' + ticker + ' has not publicly named)</span>' };
+    return { html: 'Drug not identified · ' + SC_CONTRACT.esc(ind) + ' <span style="color:var(--muted);font-style:italic;font-size:0.72rem;">(no name in our data)</span>' };
   }
-  return { html: '<span style="color:var(--muted);font-style:italic;">Undisclosed ' + type + ' candidate</span>' };
+  return { html: '<span style="color:var(--muted);font-style:italic;">Drug not identified in our data</span>' };
 }
 
 function cleanDrugDisplay(raw) { return resolveDrugName({ drug: raw }).name || ''; }
@@ -876,135 +685,6 @@ function dedupeEvents(events) {
   });
 }
 
-var INNOVATION_CAP_APPROVED_DRUGS = {
-  'leqembi': { cap: 55 }, 'lecanemab': { cap: 55 }, 'vyvgart': { cap: 50 },
-  'efgartigimod': { cap: 50 }, 'tzield': { cap: 50 }, 'teplizumab': { cap: 50 },
-  'auvelity': { cap: 35 }, 'welireg': { cap: 35 }, 'ryzumvi': { cap: 30 },
-  'sarclisa': { cap: 30 }, 'padcev': { cap: 30 }, 'enfortumab': { cap: 30 },
-  'keytruda': { cap: 25 }, 'pembrolizumab': { cap: 25 }, 'dupixent': { cap: 25 },
-  'dupilumab': { cap: 25 }, 'imbruvica': { cap: 25 }, 'ibrutinib': { cap: 25 },
-  'opdivo': { cap: 25 }, 'nivolumab': { cap: 25 }, 'eylea': { cap: 25 },
-  'aflibercept': { cap: 25 }, 'augtyro': { cap: 25 }, 'repotrectinib': { cap: 25 },
-  'norelgestromin': { cap: 12 }, 'ethinyl estradiol': { cap: 12 },
-  'nimodipine': { cap: 18 }, 'dexmethylphenidate': { cap: 18 },
-  'tebipenem': { cap: 22 }, 'oxylanthanum': { cap: 22 }, 'ameluz': { cap: 22 },
-  'igalmi': { cap: 22 }, 'molbreevi': { cap: 30 }, 'tyvaso': { cap: 30 },
-  'furoscix': { cap: 25 }
-};
-
-var INNOVATION_MEGA_CAP_TICKERS = {
-  'PFE': true, 'MRK': true, 'BMY': true, 'JNJ': true, 'ABBV': true,
-  'LLY': true, 'GILD': true, 'AMGN': true, 'AZN': true, 'NVS': true,
-  'GSK': true, 'SNY': true, 'RHHBY': true, 'NVO': true, 'TAK': true
-};
-
-var INNOVATION_BONUS_AREAS = /alzheimer|amyotrophic|huntington|fragile.?x|rett|prion|als|spinal\s+muscular|duchenne|dmd|cystic\s+fibrosis|sickle\s+cell|beta.?thalassemia|familial\s+chylomicronemia/;
-
-function getInnovationCap(d) {
-  if (!d) return null;
-  var drugLower = String(d.drug || '').toLowerCase();
-  var brand = String(d.brand_name || '').toLowerCase();
-  var keys = Object.keys(INNOVATION_CAP_APPROVED_DRUGS).sort(function(a, b) { return b.length - a.length; });
-  for (var i = 0; i < keys.length; i++) {
-    var k = keys[i];
-    if (drugLower.indexOf(k) >= 0 || brand.indexOf(k) >= 0) {
-      return { cap: INNOVATION_CAP_APPROVED_DRUGS[k].cap };
-    }
-  }
-  var type = String(d.type || '').toUpperCase();
-  var isSupplement = type.indexOf('SNDA') >= 0 || type.indexOf('SBLA') >= 0 ||
-                     type.indexOf('SUPPLEMENT') >= 0 || type.indexOf('LABEL') >= 0;
-  var capB = (Number(d.estimated_market_cap) || 0) / 1e9;
-  if (INNOVATION_MEGA_CAP_TICKERS[d.ticker] && capB >= 50) {
-    if (isSupplement) return { cap: 25 };
-    if (d.first_time_approver === false) return { cap: 35 };
-    return { cap: 45 };
-  }
-  if (isSupplement) {
-    if (capB >= 10) return { cap: 35 };
-    if (capB >= 2)  return { cap: 50 };
-    return { cap: 65 };
-  }
-  if (d.is_505b2 === true) return { cap: 35 };
-  return null;
-}
-
-function computeInnovationHeuristic(d) {
-  var score = 0, signals = [];
-  var flagsBlob = (d.flags || []).concat(d.appreciation_signals || [], d.innovation_flags || []).join(' ').toLowerCase();
-  var indication = String(d.indication || '').toLowerCase();
-  if (/first.?in.?class|first.?in.?its.?class|first.?to.?reach.?(?:approval|market)|no\s+approved\s+(?:therap|treatment|drug)/.test(flagsBlob)) {
-    score += 28; signals.push('First-in-class mechanism');
-  } else if (/novel\s+(?:mechanism|moa|target|pathway|class)|new\s+class/.test(flagsBlob)) {
-    score += 18; signals.push('Novel mechanism / target');
-  } else if (/best.?in.?class|head.?to.?head\s+superior/.test(flagsBlob)) {
-    score += 12; signals.push('Best-in-class within established class');
-  } else if (/next.?gen|second.?generation|improved\s+selectivity|fewer\s+off.?target/.test(flagsBlob)) {
-    score += 8; signals.push('Next-generation refinement');
-  }
-  if (/no\s+approved|orphan|ultra.?rare/.test(flagsBlob) && /(?:disease|condition|indication)/.test(flagsBlob)) {
-    score += 18; signals.push('High unmet need / orphan');
-  } else if (/orphan|rare\s+disease|breakthrough\s+therapy/.test(flagsBlob)) {
-    score += 12; signals.push('Orphan / breakthrough designation');
-  } else if (/unmet\s+(?:need|medical|population)/.test(flagsBlob)) {
-    score += 6;
-  }
-  if (/disease.?modifying|disease.?altering|curative/.test(flagsBlob)) {
-    score += 16; signals.push('Disease-modifying therapy');
-  } else if (/superior\s+(?:efficacy|to\s+(?:soc|standard))|head.?to.?head/.test(flagsBlob)) {
-    score += 10;
-  }
-  if (/oral\s+(?:vs|over|alternative\s+to)\s+(?:iv|injection)|tablet\s+vs\s+infusion/.test(flagsBlob)) {
-    score += 10; signals.push('Oral over injectable');
-  } else if (/subcutaneous|once.?weekly|once.?monthly|long.?acting|sustained.?release/.test(flagsBlob)) {
-    score += 6; signals.push('Improved dosing convenience');
-  }
-  if (/breakthrough\s+therapy/.test(flagsBlob)) score += 6;
-  else if (/priority\s+review|fast\s+track/.test(flagsBlob)) score += 3;
-  if (INNOVATION_BONUS_AREAS.test(indication) || INNOVATION_BONUS_AREAS.test(flagsBlob)) {
-    score += 6;
-  }
-  var tam = Number(d.tam_ratio) || 0;
-  if (tam >= 20)      score += 4;
-  else if (tam >= 10) score += 2;
-  if (score === 0 && d.drug && d.drug.trim() && d.first_time_approver === true) {
-    score = 25;
-  } else if (score === 0 && d.drug && d.drug.trim()) {
-    score = 15;
-  }
-  return { score: Math.min(100, Math.max(0, score)), signals: signals };
-}
-
-function normalizeInnovation(d) {
-  var raw = Number(d.innovation_score);
-  var hasServerScore = isFinite(raw) && raw > 0;
-  var baseScore;
-  if (hasServerScore) {
-    baseScore = raw <= 25 ? raw * 4 : raw;
-  } else {
-    var computed = computeInnovationHeuristic(d);
-    baseScore = computed.score;
-    if (computed.signals.length > 0 && (!d.appreciation_signals || d.appreciation_signals.length === 0)) {
-      d.appreciation_signals = computed.signals;
-    }
-  }
-  var capInfo = getInnovationCap(d);
-  if (capInfo && baseScore > capInfo.cap) {
-    baseScore = capInfo.cap;
-    if (Array.isArray(d.appreciation_signals)) {
-      d.appreciation_signals = d.appreciation_signals.filter(function(s) {
-        return !/first.?in.?class|novel\s+mechanism/i.test(String(s));
-      });
-    }
-  }
-  d.innovation_score = Math.round(baseScore);
-  if (d.innovation_score > 0) {
-    d.innovation_factor = Math.round((1.0 + (d.innovation_score - 50) / 200) * 1000) / 1000;
-  } else {
-    d.innovation_factor = 1.0;
-  }
-}
-
 var PRICE_DATA = {};
 
 function classifyChart(change30d, volRatio, bars) {
@@ -1024,16 +704,15 @@ function classifyChart(change30d, volRatio, bars) {
 }
 
 async function polyBulkSnapshot(tickers) {
-  if (!SC_CONFIG.polygonApiKey || !tickers || tickers.length === 0) return {};
+  if (!tickers || tickers.length === 0) return {};
   tickers = tickers.filter(isValidTicker);
   if (tickers.length === 0) return {};
-  var apiKey = SC_CONFIG.polygonApiKey;
   var result = {};
   for (var i = 0; i < tickers.length; i += 250) {
     var chunk = tickers.slice(i, i + 250);
-    var url = 'https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',') + '&apiKey=' + apiKey;
+    var url = '/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',');
     try {
-      var res = await fetch(url);
+      var res = await SC_MARKET.get('polygon', url);
       if (!res.ok) { console.warn('[SC] Bulk snapshot HTTP ' + res.status); continue; }
       var data = await res.json();
       var rows = data && (data.tickers || data.results) || [];
@@ -1041,7 +720,7 @@ async function polyBulkSnapshot(tickers) {
         if (!t || !t.ticker) return;
         var price = (t.lastTrade && t.lastTrade.p) || (t.day && t.day.c) || (t.prevDay && t.prevDay.c) || 0;
         if (!(price > 0)) return;
-        result[t.ticker] = { price: price, todayChange: typeof t.todaysChangePerc === 'number' ? t.todaysChangePerc : 0, prevClose: (t.prevDay && t.prevDay.c) || 0 };
+        result[t.ticker] = { price: price, todayChange: typeof t.todaysChangePerc === 'number' ? t.todaysChangePerc : null, prevClose: (t.prevDay && t.prevDay.c) || 0 };
       });
     } catch (err) { console.warn('[SC] Bulk snapshot failed:', err); }
   }
@@ -1062,14 +741,12 @@ function applyBulkSnapshot(snap) {
 }
 
 async function fetchPriceData(tickers) {
-  if (!SC_CONFIG.polygonApiKey) { console.warn('[SC] No polygonApiKey in SC_CONFIG'); return; }
   var originalLen = tickers.length;
   tickers = tickers.filter(isValidTicker);
   if (tickers.length < originalLen) {
     console.log('[SC] Polygon: skipped ' + (originalLen - tickers.length) + ' invalid ticker symbols');
   }
   if (tickers.length === 0) return;
-  var apiKey = SC_CONFIG.polygonApiKey;
   var today = new Date();
   var ago = new Date(today); ago.setDate(ago.getDate() - 35);
   var fromDate = ago.toISOString().split('T')[0];
@@ -1077,13 +754,13 @@ async function fetchPriceData(tickers) {
   for (var i = 0; i < tickers.length; i += 5) {
     var batch = tickers.slice(i, i + 5);
     await Promise.all(batch.map(function(tk) {
-      var barsUrl = 'https://api.polygon.io/v2/aggs/ticker/' + tk + '/range/1/day/' + fromDate + '/' + toDate + '?adjusted=true&sort=asc&limit=40&apiKey=' + apiKey;
-      var detailsUrl = 'https://api.polygon.io/v3/reference/tickers/' + tk + '?apiKey=' + apiKey;
+      var barsUrl = '/v2/aggs/ticker/' + tk + '/range/1/day/' + fromDate + '/' + toDate + '?adjusted=true&sort=asc&limit=40';
+      var detailsUrl = '/v3/reference/tickers/' + tk;
       var hasSnapshotPrice = PRICE_DATA[tk] && PRICE_DATA[tk]._fromSnapshot;
       return Promise.all([
-        fetch(barsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
+        SC_MARKET.get('polygon', barsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
         hasSnapshotPrice
-          ? fetch(detailsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
+          ? SC_MARKET.get('polygon', detailsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
           : Promise.resolve(null)
       ]).then(function(results) {
         var data = results[0], details = results[1];
@@ -1183,19 +860,6 @@ function renderScanner() {
       '<div style="grid-column:1/-1;text-align:center;padding:3rem;font-family:var(--mono);font-size:0.78rem;color:var(--muted);">Loading scanner data from database...</div>';
     return;
   }
-  SCANNER_DATA.forEach(function(d) {
-    normalizeInnovation(d);
-    fixIndication(d);
-    d.net_edge_adj = computeNetEdge(d);
-  });
-  if (typeof window !== 'undefined' && !window._stnCoverageLogged) {
-    var serverRows = SCANNER_DATA.filter(function(d) {
-      return d.stn_score != null && isFinite(Number(d.stn_score));
-    }).length;
-    var total = SCANNER_DATA.length;
-    console.log('[SC] STN coverage: ' + serverRows + '/' + total + ' rows have server stn_score (v4.8), ' + (total - serverRows) + ' falling back to client v4 deriver');
-    window._stnCoverageLogged = true;
-  }
   var sortEl = document.getElementById('scanner-sort');
   var gradeEl = document.getElementById('scanner-grade');
   var timeEl = document.getElementById('scanner-timeframe');
@@ -1212,34 +876,24 @@ function renderScanner() {
     if (search && d.ticker.toUpperCase().indexOf(search) < 0) return false;
     if (gradeFilter === 'elite' && d.grade !== 'ELITE') return false;
     if (gradeFilter === 'strong' && d.grade !== 'ELITE' && d.grade !== 'STRONG') return false;
-    if (gradeFilter === 'watch' && d.grade === 'WEAK') return false;
-    var capB = (Number(d.estimated_market_cap) || 0) / 1e9;
+    if (gradeFilter === 'watch' && (d.grade === 'WEAK' || d.grade === null)) return false;
+    // An unknown cap satisfies no cap filter, and an unknown grade no grade filter.
+    var capB = d.estimated_market_cap === null ? null : d.estimated_market_cap / 1e9;
+    if (capFilter !== 'all' && capB === null) return false;
     if (capFilter === 'exclude_mega' && capB >= 100) return false;
     if (capFilter === 'small_mid'    && capB >  10)  return false;
     if (capFilter === 'small_only'   && capB >  2)   return false;
-    var days = daysUntil(d.date);
     var isRecentlyResolved = (d.flags || []).some(function(f) { return /^RESOLVED:/i.test(String(f)); });
-    if (days < 0 && !isRecentlyResolved) return false;
-    if (timeframe > 0 && days > timeframe) return false;
+    if (SC_CONTRACT.countdown(d).past && !isRecentlyResolved) return false;
+    if (timeframe > 0 && !SC_CONTRACT.within(d, timeframe)) return false;
     return true;
   });
-  var sorted = filtered.slice().sort(function(a, b) {
-    switch (sortBy) {
-      case 'date_asc':  return daysUntil(a.date) - daysUntil(b.date);
-      case 'date_desc': return daysUntil(b.date) - daysUntil(a.date);
-      case 'poa':       return (b.poa || 0) - (a.poa || 0);
-      case 'buyout':    return (b.buyout_score || 0) - (a.buyout_score || 0);
-      case 'tam':       return (b.tam_ratio || 0) - (a.tam_ratio || 0);
-      case 'innovation': return (Number(b.innovation_score) || 0) - (Number(a.innovation_score) || 0);
-      case 'trend30d':  return ((PRICE_DATA[b.ticker]||{}).change30d||0) - ((PRICE_DATA[a.ticker]||{}).change30d||0);
-      case 'trend90d':  return (Number(b.price_change_90d)||-999) - (Number(a.price_change_90d)||-999);
-      case 'cmc_haircut': return (Number(b.cmc_haircut_pct)||0) - (Number(a.cmc_haircut_pct)||0);
-      case 'cmc_score':   return (Number(b.cmc_score) || 0) - (Number(a.cmc_score) || 0);
-      case 'stn_risk':  return deriveStnScore(b) - deriveStnScore(a);
-      case 'rsi':       return (Number(b.rsi_14d)||0) - (Number(a.rsi_14d)||0);
-      default:          return (b.net_edge_adj || 0) - (a.net_edge_adj || 0);
-    }
-  });
+  var trend = function(d) { var p = PRICE_DATA[d.ticker]; return p ? p.change30d : null; };
+  var SORTS = { date_asc: ['date_from', 'asc'], date_desc: ['date_from', 'desc'], poa: ['poa'], buyout: ['buyout_score'],
+    tam: ['tam_ratio'], innovation: ['innovation_score'], trend30d: [trend], trend90d: ['price_change_90d'],
+    cmc_haircut: ['cmc_haircut_pct'], cmc_score: ['cmc_score'], stn_risk: ['stn_score'], rsi: ['rsi_14d'] };
+  var order = SORTS[sortBy] || ['net_edge_score'];
+  var sorted = filtered.slice().sort(SC_CONTRACT.by(order[0], order[1] || 'desc')); // unknowns last
   var countEl = document.getElementById('scanner-count');
   if (countEl) {
     var uniqueTickers = {};
@@ -1249,6 +903,8 @@ function renderScanner() {
     var hiddenByFilters = totalClean - sorted.length;
     var line = sorted.length + ' events · ' + companyCount + ' ' + (companyCount === 1 ? 'company' : 'companies');
     if (hiddenByFilters > 0) line += ' · ' + hiddenByFilters + ' filtered';
+    var unscored = SCANNER_DATA.filter(isUnscoredRow).length;
+    if (unscored > 0) line += ' · ' + unscored + ' awaiting data';
     countEl.textContent = line;
   }
   var tickerEventCounts = {};
@@ -1261,37 +917,30 @@ function renderScanner() {
     var multiBadge = tickerTotal > 1
       ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(0,212,255,0.4);background:rgba(0,212,255,0.08);color:var(--accent);margin-left:0.4rem;vertical-align:middle;" title="' + d.ticker + ' has ' + tickerTotal + ' distinct PDUFA events tracked. This is event ' + tickerPos + ' of ' + tickerTotal + '.">#' + tickerPos + '/' + tickerTotal + '</span>'
       : '';
-    var days = daysUntil(d.date);
+    var esc = SC_CONTRACT.esc, has = SC_CONTRACT.has, pick = SC_CONTRACT.pick;
     var isRoyalty = (d.ticker_role === 'royalty' || d.ticker_role === 'licensee');
     var royaltyBadge = isRoyalty
       ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(245,166,35,0.4);background:rgba(245,166,35,0.08);color:var(--amber);margin-left:0.4rem;vertical-align:middle;" title="' + d.ticker + ' exposure to this PDUFA is via ' + d.ticker_role + ' arrangement with ' + (d.primary_ticker || 'commercial partner') + '">' + d.ticker_role.toUpperCase() + '</span>'
       : '';
     var auditBadge = d.cmo_audit_flag
-      ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(255,68,68,0.6);background:rgba(255,68,68,0.12);color:var(--red);margin-left:0.4rem;vertical-align:middle;" title="FDA Form 483 issued at CMO within last 18 months — elevated CMC CRL risk">483 FLAG</span>'
+      ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(255,68,68,0.6);background:rgba(255,68,68,0.12);color:var(--red);margin-left:0.4rem;vertical-align:middle;" title="FDA Form 483 at the contract manufacturer, matched to a source">483 FLAG</span>'
       : '';
-    var stnScoreNum = deriveStnScore(d);
-    var stnServer = d.stn_score != null && isFinite(Number(d.stn_score));
-    var stnBoxColor, stnPillColor;
-    if (stnScoreNum >= 65)      { stnBoxColor = 'red';   stnPillColor = { border: 'rgba(255,68,68,0.6)',  bg: 'rgba(255,68,68,0.12)',  fg: 'var(--red)' }; }
-    else if (stnScoreNum >= 35) { stnBoxColor = 'amber'; stnPillColor = { border: 'rgba(245,166,35,0.5)', bg: 'rgba(245,166,35,0.1)',  fg: 'var(--amber)' }; }
-    else                        { stnBoxColor = 'green'; stnPillColor = { border: 'rgba(0,255,157,0.4)',  bg: 'rgba(0,255,157,0.08)',  fg: 'var(--accent2)' }; }
-    var stnPillTitle = stnServer
-      ? 'Sell-the-News score ' + stnScoreNum + '/100 (server) · weighted: 30D run-up 30%, dilution 30%, IV crush 20%, retail divergence 20%'
-      : 'Sell-the-News score ' + stnScoreNum + '/100 (derived from 30D run-up, dilution, PoA, RSI, analyst target proximity, TAM/Cap) · server score not yet available for this row';
-    var stnPillLabel = 'STN ' + stnScoreNum;
-    var stnPill = '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid ' + stnPillColor.border + ';background:' + stnPillColor.bg + ';color:' + stnPillColor.fg + ';margin-left:0.4rem;vertical-align:middle;" title="' + stnPillTitle + '">' + stnPillLabel + '</span>';
-    var innScore = Number(d.innovation_score) || 0;
-    var innFactor = Number(d.innovation_factor) || 1.0;
-    var innColor = innScore >= 75 ? 'green' : innScore >= 55 ? 'cyan' : innScore >= 35 ? 'white' : 'amber';
-    var innStarColor = innScore >= 80 ? '#ffd700' : innScore >= 60 ? 'var(--accent2)' : innScore >= 40 ? 'var(--accent)' : 'var(--muted)';
-    var innDisplay = innScore > 0 ? Math.round(innScore) + '/100' : '—';
-    var netEdge = Number(d.net_edge_adj) || 0;
+    var stn = has(d.stn_score) ? Math.round(d.stn_score) : null;
+    var stnBoxColor = pick(stn, [[65, 'red'], [35, 'amber']], 'green', 'white');
+    var stnPillFg = pick(stn, [[65, 'var(--red)'], [35, 'var(--amber)']], 'var(--accent2)', 'var(--muted)');
+    var stnPillTitle = stn === null ? 'Sell-the-News score unavailable for this row' : 'Stored Sell-the-News heuristic, ' + stn + '/100';
+    var stnPill = '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid currentColor;color:' + stnPillFg + ';margin-left:0.4rem;vertical-align:middle;" title="' + stnPillTitle + '">STN ' + (stn === null ? 'Unavailable' : stn) + '</span>';
+    var innScore = d.innovation_score;
+    var innColor = pick(innScore, [[75, 'green'], [55, 'cyan'], [35, 'white']], 'amber', 'white');
+    var innStarColor = pick(innScore, [[80, '#ffd700'], [60, 'var(--accent2)'], [40, 'var(--accent)']], 'var(--muted)', 'var(--muted)');
+    var innDisplay = SC_CONTRACT.outOf100(has(innScore) ? Math.round(innScore) : null);
+    var netEdge = d.net_edge_score;
     var liveBlock = '';
     var p = PRICE_DATA[d.ticker];
     if (!p) {
       liveBlock = '<div style="font-family:var(--mono);font-size:0.55rem;color:var(--muted);padding:0.4rem 0.5rem;background:var(--deep);border:1px solid var(--border);margin-bottom:0.4rem;"><span style="opacity:0.4;">📊 Live data loading...</span></div>';
     } else {
-      var priceColor = p.todayChange >= 0 ? 'var(--accent2)' : 'var(--red)';
+      var priceColor = typeof p.todayChange !== 'number' ? 'var(--muted)' : p.todayChange >= 0 ? 'var(--accent2)' : 'var(--red)';
       var volColor = p.volRatio >= 150 ? 'var(--accent2)' : p.volRatio >= 80 ? 'var(--accent)' : 'var(--amber)';
       var todayArrow = p.todayChange >= 0 ? '▲' : '▼';
       var volDisplay = typeof p.volRatio === 'number' ? p.volRatio + '%' : '—';
@@ -1299,14 +948,14 @@ function renderScanner() {
       var chartColor = p.chartColor || 'var(--muted)';
       liveBlock = '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.5rem;background:var(--deep);border:1px solid var(--border);margin-bottom:0.4rem;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:0.5rem;align-items:center;">' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">PRICE</span><span style="color:' + priceColor + ';font-weight:700;">$' + (p.close ? p.close.toFixed(2) : '—') + '</span></div>' +
-        '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">TODAY</span><span style="color:' + priceColor + ';">' + todayArrow + ' ' + Math.abs(p.todayChange || 0).toFixed(1) + '%</span></div>' +
+        '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">TODAY</span><span style="color:' + priceColor + ';">' + (typeof p.todayChange === 'number' ? todayArrow + ' ' + Math.abs(p.todayChange).toFixed(1) + '%' : 'Unavailable') + '</span></div>' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">VOL</span><span style="color:' + volColor + ';">' + volDisplay + '</span></div>' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">CHART</span><span style="color:' + chartColor + ';font-weight:700;">' + chartDisplay + '</span></div>' +
         '</div>';
     }
     var trend30Cell;
     if (!p || typeof p.change30d !== 'number') {
-      trend30Cell = '<div class="score-box-val white" style="font-size:0.72rem;">—</div>';
+      trend30Cell = '<div class="score-box-val white" style="font-size:0.72rem;">Unavailable</div>';
     } else {
       var c = p.change30d;
       var arrow = c >= 0 ? '▲' : '▼';
@@ -1315,18 +964,18 @@ function renderScanner() {
     }
     var appreciationBlock = '';
     if (innScore >= 24 && (d.appreciation_signals || []).length > 0) {
-      var edgePct = innFactor !== 1.0 ? ' <span style="color:#ffd700;">(' + (innFactor > 1 ? '+' : '') + Math.round((innFactor - 1) * 100) + '% edge)</span>' : '';
+      var edgePct = '';
       appreciationBlock = '<div style="font-family:var(--mono);font-size:0.58rem;padding:0.4rem 0.55rem;background:rgba(255,215,0,0.04);border-left:2px solid #ffd700;margin-bottom:0.4rem;color:var(--text);line-height:1.5;">⭐ ' +
-        d.appreciation_signals.slice(0,2).map(function(s){return s.length>90?s.substring(0,90)+'…':s;}).join(' · ') + edgePct + '</div>';
+        d.appreciation_signals.slice(0,2).map(function(s){s=String(s);return esc(s.length>90?s.substring(0,90)+'…':s);}).join(' · ') + edgePct + '</div>';
     }
     var cmcBlock = '';
-    var hasCMC = (d.formulation_class && d.formulation_class !== 'UNKNOWN' && d.formulation_class !== 'SMALL_MOLECULE') || (Number(d.cmc_score)||0) >= 15 || (Number(d.cmc_haircut_pct)||0) >= 5 || d.runway_trustworthy === false;
+    var hasCMC = (d.formulation_class && d.formulation_class !== 'UNKNOWN' && d.formulation_class !== 'SMALL_MOLECULE') || d.cmc_score >= 15 || d.cmc_haircut_pct >= 5 || d.runway_trustworthy === false;
     if (hasCMC) {
       var fc = d.formulation_class || '';
       var emoji = fc === 'NANOPARTICLE' ? '🧪' : fc === 'CELL_THERAPY' ? '🧫' : fc === 'GENE_THERAPY' ? '🧬' : fc === 'BIOLOGIC' ? '🔬' : '';
       var label = fc && fc !== 'UNKNOWN' && fc !== 'SMALL_MOLECULE' ? fc.replace(/_/g,' ') : '';
-      var clin = Number(d.clinical_poa)||0, op = Number(d.operational_poa)||0, hc = Number(d.cmc_haircut_pct)||0;
-      var splitStr = (clin > 0 && op > 0) ? 'Clinical ' + clin.toFixed(0) + '% → Op ' + op.toFixed(0) + '% (−' + hc.toFixed(0) + '%)' : '';
+      var clin = d.clinical_poa, op = d.operational_poa, hc = d.cmc_haircut_pct;
+      var splitStr = (has(clin) && has(op)) ? 'Clinical ' + SC_CONTRACT.pct(clin) + ' → Op ' + SC_CONTRACT.pct(op) + (has(hc) ? ' (−' + SC_CONTRACT.pct(hc) + ')' : '') : '';
       var runwayFlag = d.runway_trustworthy === false ? ' <span style="color:var(--red);">🚨 runway anomaly</span>' : '';
       if (label || splitStr || runwayFlag) {
         cmcBlock = '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.4rem 0.55rem;background:rgba(245,166,35,0.05);border-left:2px solid var(--amber);margin-bottom:0.4rem;color:var(--text);line-height:1.5;">' +
@@ -1396,7 +1045,7 @@ function renderScanner() {
         return true;
       })
       .slice(0, 6)
-      .map(function(f) { return '<div class="card-flag">' + f + '</div>'; })
+      .map(function(f) { return '<div class="card-flag">' + esc(f) + '</div>'; })
       .join('');
     var drugLabel = buildCardDrugLabel(d).html;
     var resolvedFlag = (d.flags || []).find(function(f) { return /^RESOLVED:/i.test(String(f)); });
@@ -1409,28 +1058,28 @@ function renderScanner() {
       : '';
     var daysPillHtml = resolvedFlag
       ? '<span class="days-pill" style="border:1px solid ' + resolvedColor + ';color:' + resolvedColor + ';background:' + resolvedBg + ';">RESOLVED ✅</span>'
-      : daysPill(days);
+      : daysPill(d);
     return '<div class="scanner-card ' + gradeClass(d.grade) + '" style="animation-delay:' + (i * 0.05) + 's" onclick="window.location.href=\'/catalyst-detail.html?ticker=' + d.ticker + '\'" title="View ' + d.ticker + ' deep dive →">' +
       resolvedBanner +
       '<div class="card-top">' +
         '<div>' +
           '<div class="card-ticker">' + d.ticker + ' ' + daysPillHtml + stnPill + auditBadge + royaltyBadge + multiBadge + '</div>' +
-          (d.company_name && String(d.company_name).trim() && String(d.company_name).trim().toUpperCase() !== d.ticker.toUpperCase() ? '<div style="font-family:var(--sans);font-size:0.7rem;color:var(--muted);letter-spacing:0.02em;margin-top:0.15rem;line-height:1.3;">' + String(d.company_name).trim() + '</div>' : '') +
-          '<div class="card-date">' + d.date + ' · ' + d.type + (isRoyalty && d.primary_ticker ? ' · via ' + d.primary_ticker : '') + '</div>' +
+          (d.company_name && String(d.company_name).trim() && String(d.company_name).trim().toUpperCase() !== d.ticker.toUpperCase() ? '<div style="font-family:var(--sans);font-size:0.7rem;color:var(--muted);letter-spacing:0.02em;margin-top:0.15rem;line-height:1.3;">' + SC_CONTRACT.esc(String(d.company_name).trim()) + '</div>' : '') +
+          '<div class="card-date">' + esc(d.date_label || 'Date unavailable') + ' · ' + esc(d.type || 'Type unavailable') + (isRoyalty && d.primary_ticker ? ' · via ' + d.primary_ticker : '') + '</div>' +
         '</div>' +
         gradeBadge(d.grade) +
       '</div>' +
-      '<div class="card-drug">' + drugLabel + '</div>' +
-      '<div class="card-indication">' + d.indication + '</div>' +
+      '<div class="card-drug">' + drugLabel + ' ' + SC_VERIFY.badge(d) + '</div>' +
+      '<div class="card-indication">' + (d.indication ? esc(d.indication) : 'Indication unavailable') + '</div>' +
       '<div class="card-scores">' +
-        '<div class="score-box"><div class="score-box-label">PoA</div><div class="score-box-val green">' + (d.poa || 0).toFixed(1) + '%</div></div>' +
-        '<div class="score-box" title="' + stnPillTitle + '"><div class="score-box-label">STN Risk</div><div class="score-box-val ' + stnBoxColor + '">' + stnScoreNum + '</div></div>' +
+        '<div class="score-box"><div class="score-box-label">PoA</div><div class="score-box-val ' + (has(d.poa) ? 'green' : 'white') + '" title="' + (d.poa_quality === 'unit_conflict' ? 'Withheld: stored value has a unit conflict and needs review' : 'Model PoA score (' + d.poa_kind + ')') + '">' + SC_CONTRACT.pct(d.poa) + '</div></div>' +
+        '<div class="score-box" title="' + stnPillTitle + '"><div class="score-box-label">STN Risk</div><div class="score-box-val ' + stnBoxColor + '">' + (stn === null ? 'Unavailable' : stn) + '</div></div>' +
         '<div class="score-box"><div class="score-box-label">Dilution</div><div class="score-box-val ' + (d.dilution_risk === 'EXTREME' || d.dilution_risk === 'HIGH' ? 'red' : d.dilution_risk === 'MODERATE' ? 'amber' : (d.dilution_risk === 'LOW' || d.dilution_risk === 'MINIMAL') ? 'green' : 'white') + '">' + (d.dilution_risk || '—') + '</div></div>' +
-        '<div class="score-box" title="Net Edge = base score + innovation fold-in (±7.5 pts)"><div class="score-box-label">Net Edge</div><div class="score-box-val ' + (netEdge >= 72 ? 'green' : netEdge >= 58 ? 'cyan' : netEdge >= 42 ? 'amber' : 'red') + '">' + netEdge.toFixed(1) + '</div></div>' +
+        '<div class="score-box" title="Stored heuristic score, not a probability or an expected return"><div class="score-box-label">Net Edge</div><div class="score-box-val ' + pick(netEdge, [[72, 'green'], [58, 'cyan'], [42, 'amber']], 'red', 'white') + '">' + SC_CONTRACT.fmt(netEdge, 1) + '</div></div>' +
       '</div>' +
       '<div class="card-scores" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:-1px;">' +
-        '<div class="score-box"><div class="score-box-label">Buyout</div><div class="score-box-val ' + (d.buyout_score >= 75 ? 'green' : d.buyout_score >= 55 ? 'cyan' : d.buyout_score >= 35 ? 'amber' : 'white') + '">' + (d.buyout_score ? d.buyout_score.toFixed(0) : '—') + '</div></div>' +
-        '<div class="score-box"><div class="score-box-label">TAM/Cap</div><div class="score-box-val ' + ((d.tam_ratio || 0) >= 5 ? 'green' : (d.tam_ratio || 0) >= 1 ? 'cyan' : 'white') + '">' + (d.tam_ratio ? d.tam_ratio + 'x' : '—') + '</div></div>' +
+        '<div class="score-box"><div class="score-box-label">Buyout</div><div class="score-box-val ' + (d.buyout_score >= 75 ? 'green' : d.buyout_score >= 55 ? 'cyan' : d.buyout_score >= 35 ? 'amber' : 'white') + '">' + SC_CONTRACT.fmt(d.buyout_score, 0) + '</div></div>' +
+        '<div class="score-box"><div class="score-box-label">TAM/Cap</div><div class="score-box-val ' + ((d.tam_ratio || 0) >= 5 ? 'green' : (d.tam_ratio || 0) >= 1 ? 'cyan' : 'white') + '">' + SC_CONTRACT.fmt(d.tam_ratio, 1, 'x') + '</div></div>' +
         '<div class="score-box" title="Innovation & Appreciation Factor (0-100 scale)."><div class="score-box-label" style="color:' + innStarColor + ';">⭐ Innov</div><div class="score-box-val ' + innColor + '" style="color:' + innStarColor + ';">' + innDisplay + '</div></div>' +
         '<div class="score-box"><div class="score-box-label">30D</div>' + trend30Cell + '</div>' +
       '</div>' +
@@ -1440,15 +1089,16 @@ function renderScanner() {
     '</div>';
   }).join('');
   var validData = clean;
-  var elite    = validData.filter(function(d) { return (d.net_edge_adj || 0) >= 58; }).length;
-  var within30 = validData.filter(function(d) { return daysUntil(d.date) <= 30 && daysUntil(d.date) >= 0; }).length;
-  var avgPoa   = validData.length > 0 ? (validData.reduce(function(s, d) { return s + (d.poa || 0); }, 0) / validData.length).toFixed(1) : '0';
+  var elite    = validData.filter(function(d) { return d.net_edge_score >= 58; }).length;
+  var within30 = validData.filter(function(d) { return SC_CONTRACT.within(d, 30); }).length;
+  var avgPoa   = SC_CONTRACT.mean(validData, 'poa');
   var uniqueCompaniesAll = Object.keys(validData.reduce(function(acc, d) { acc[d.ticker] = 1; return acc; }, {})).length;
   document.getElementById('stat-elite').textContent = elite;
   document.getElementById('stat-30d').textContent   = within30;
-  document.getElementById('stat-poa').textContent   = avgPoa + '%';
+  document.getElementById('stat-poa').textContent   = SC_CONTRACT.pct(avgPoa.value);
+  document.getElementById('stat-poa-n').textContent = avgPoa.n + ' of ' + avgPoa.of + ' events';
   document.getElementById('stat-scan').textContent  = uniqueCompaniesAll;
-  document.getElementById('scan-timestamp').textContent = validData.length + ' events tracked · last scored ' + new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('scan-timestamp').textContent = validData.length + ' events tracked · last scored ' + (validData.map(function(d) { return d.scored_at || d.last_scored_at || ''; }).sort().pop() || 'Unavailable').slice(0, 16).replace('T', ' ');
 }
 
 function renderBuyoutGrid() {
@@ -1463,13 +1113,13 @@ function renderBuyoutGrid() {
       seen[d.ticker] = true;
       all.push({
         ticker: d.ticker, company_name: d.company_name || d.drug || d.ticker,
-        market_cap: Number(d.estimated_market_cap) || 0,
-        buyout_score: Number(d.buyout_score) || 0, buyout_risk: d.buyout_risk || 'LOW',
-        buyout_flags: d.buyout_flags || [], tam_ratio: Number(d.tam_ratio) || 0,
-        partnership_detected: d.has_partnership || false, partner_name: d.partner_name || '',
+        market_cap: SC_CONTRACT.number(d.estimated_market_cap),
+        buyout_score: SC_CONTRACT.number(d.buyout_score), buyout_risk: d.buyout_risk,
+        buyout_flags: d.buyout_flags || [], tam_ratio: SC_CONTRACT.number(d.tam_ratio),
+        partnership_detected: d.has_partnership, partner_name: d.partner_name || '',
         acquirer_urgency_top: d.acquirer_urgency_top || '',
-        revenue_m: Number(d.revenue_m) || 0, buyout_timeline: d.buyout_timeline || '',
-        has_pdufa: true, pdufa_date: d.date || '', poa: Number(d.poa) || 0, grade: d.grade || 'WATCH'
+        revenue_m: SC_CONTRACT.number(d.revenue_m), buyout_timeline: d.buyout_timeline || '',
+        has_pdufa: true, pdufa_date: d.date_label || '', poa: d.poa, grade: d.grade
       });
     }
   });
@@ -1479,27 +1129,27 @@ function renderBuyoutGrid() {
         seen[c.ticker] = true;
         all.push({
           ticker: c.ticker, company_name: c.company_name || c.ticker,
-          market_cap: Number(c.estimated_market_cap) || 0,
-          buyout_score: Number(c.buyout_score) || 0, buyout_risk: c.buyout_risk || 'LOW',
-          buyout_flags: c.buyout_flags || [], tam_ratio: Number(c.tam_ratio) || 0,
-          partnership_detected: c.has_partnership || false, partner_name: c.partner_name || '',
+          market_cap: SC_CONTRACT.number(c.estimated_market_cap),
+          buyout_score: SC_CONTRACT.number(c.buyout_score), buyout_risk: SC_CONTRACT.category(c.buyout_risk),
+          buyout_flags: c.buyout_flags || [], tam_ratio: SC_CONTRACT.number(c.tam_ratio),
+          partnership_detected: SC_CONTRACT.bool(c.has_partnership), partner_name: c.partner_name || '',
           acquirer_urgency_top: c.acquirer_urgency_top || '',
-          revenue_m: Number(c.revenue_m) || 0, buyout_timeline: c.buyout_timeline || '',
-          pdufa_date: '', poa: 0, grade: c.buyout_score >= 70 ? 'STRONG' : 'WATCH',
+          revenue_m: SC_CONTRACT.number(c.revenue_m), buyout_timeline: c.buyout_timeline || '',
+          pdufa_date: '', poa: null, grade: null,
           has_pdufa: false, approved_drug: c.approved_drug || '',
-          insider_cluster_score: Number(c.insider_cluster_score) || 0,
-          insider_cluster_count: Number(c.insider_cluster_count) || 0,
-          insider_cluster_total_usd: Number(c.insider_cluster_total_usd) || 0,
+          insider_cluster_score: SC_CONTRACT.number(c.insider_cluster_score),
+          insider_cluster_count: SC_CONTRACT.number(c.insider_cluster_count),
+          insider_cluster_total_usd: SC_CONTRACT.number(c.insider_cluster_total_usd),
           insider_cluster_last_buy: c.insider_cluster_last_buy || '',
           banker_hire_active: c.banker_hire_active === true,
           banker_hire_date: c.banker_hire_date || '',
           banker_hire_advisors: Array.isArray(c.banker_hire_advisors) ? c.banker_hire_advisors : [],
-          patent_cliff_fit_score: Number(c.patent_cliff_fit_score) || 0,
+          patent_cliff_fit_score: SC_CONTRACT.number(c.patent_cliff_fit_score),
           patent_cliff_acquirers: Array.isArray(c.patent_cliff_acquirers) ? c.patent_cliff_acquirers : [],
           patent_cliff_summary: c.patent_cliff_summary || '',
-          options_unusual_score: Number(c.options_unusual_score) || 0,
+          options_unusual_score: SC_CONTRACT.number(c.options_unusual_score),
           options_unusual_detail: c.options_unusual_detail || '',
-          options_call_put_ratio: Number(c.options_call_put_ratio) || 0
+          options_call_put_ratio: SC_CONTRACT.number(c.options_call_put_ratio)
         });
       }
     });
@@ -1509,7 +1159,7 @@ function renderBuyoutGrid() {
     if (catalystFilter === 'approved' && d.has_pdufa) return false;
     if (catalystFilter === 'pdufa'    && !d.has_pdufa) return false;
     if (catalystFilter === 'both'     && !d.has_pdufa && !d.approved_drug) return false;
-    return d.buyout_score > 0;
+    return SC_CONTRACT.has(d.buyout_score);
   });
   var sortBy = (document.getElementById('buyout-sort') || {}).value || 'score';
   filtered.sort(function(a, b) {
@@ -1518,9 +1168,8 @@ function renderBuyoutGrid() {
       var bMA = (Number(b.insider_cluster_score)||0) + (b.banker_hire_active?15:0) + (Number(b.patent_cliff_fit_score)||0) + (Number(b.options_unusual_score)||0);
       return bMA - aMA;
     }
-    if (sortBy === 'insider') return (Number(b.insider_cluster_score)||0) - (Number(a.insider_cluster_score)||0);
-    if (sortBy === 'patent_fit') return (Number(b.patent_cliff_fit_score)||0) - (Number(a.patent_cliff_fit_score)||0);
-    return (b.buyout_score || 0) - (a.buyout_score || 0);
+    var key = sortBy === 'insider' ? 'insider_cluster_score' : sortBy === 'patent_fit' ? 'patent_cliff_fit_score' : 'buyout_score';
+    return SC_CONTRACT.by(key, 'desc')(a, b);
   });
   var display = filtered.slice(0, 50);
   if (display.length === 0) {
@@ -1529,7 +1178,7 @@ function renderBuyoutGrid() {
     return;
   }
   document.getElementById('buyout-grid').innerHTML = display.map(function(d) {
-    var mcap = d.market_cap >= 1e9 ? '$' + (d.market_cap / 1e9).toFixed(1) + 'B' : d.market_cap >= 1e6 ? '$' + (d.market_cap / 1e6).toFixed(0) + 'M' : '—';
+    var mcap = d.market_cap >= 1e9 ? '$' + (d.market_cap / 1e9).toFixed(1) + 'B' : d.market_cap >= 1e6 ? '$' + (d.market_cap / 1e6).toFixed(0) + 'M' : 'Unavailable';
     var scoreColor = d.buyout_score >= 70 ? 'green' : d.buyout_score >= 50 ? 'cyan' : d.buyout_score >= 30 ? 'amber' : 'white';
     var riskColor = d.buyout_risk === 'HIGH' ? 'grade-elite' : d.buyout_risk === 'ELEVATED' ? 'grade-strong' : d.buyout_risk === 'MODERATE' ? 'grade-watch' : 'grade-weak';
     var p = PRICE_DATA[d.ticker];
@@ -1537,7 +1186,7 @@ function renderBuyoutGrid() {
     if (!p) {
       liveBlock = '<div style="font-family:var(--mono);font-size:0.55rem;color:var(--muted);padding:0.4rem 0.5rem;background:var(--deep);border:1px solid var(--border);margin-top:0.4rem;"><span style="opacity:0.4;">📊 Live data loading...</span></div>';
     } else {
-      var priceColor = p.todayChange >= 0 ? 'var(--accent2)' : 'var(--red)';
+      var priceColor = typeof p.todayChange !== 'number' ? 'var(--muted)' : p.todayChange >= 0 ? 'var(--accent2)' : 'var(--red)';
       var volColor = p.volRatio >= 150 ? 'var(--accent2)' : p.volRatio >= 80 ? 'var(--accent)' : 'var(--amber)';
       var todayArrow = p.todayChange >= 0 ? '▲' : '▼';
       var volDisplay = typeof p.volRatio === 'number' ? p.volRatio + '%' : '—';
@@ -1545,14 +1194,14 @@ function renderBuyoutGrid() {
       var chartColor = p.chartColor || 'var(--muted)';
       liveBlock = '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.5rem;background:var(--deep);border:1px solid var(--border);margin-top:0.4rem;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:0.5rem;align-items:center;">' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">PRICE</span><span style="color:' + priceColor + ';font-weight:700;">$' + (p.close ? p.close.toFixed(2) : '—') + '</span></div>' +
-        '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">TODAY</span><span style="color:' + priceColor + ';">' + todayArrow + ' ' + Math.abs(p.todayChange || 0).toFixed(1) + '%</span></div>' +
+        '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">TODAY</span><span style="color:' + priceColor + ';">' + (typeof p.todayChange === 'number' ? todayArrow + ' ' + Math.abs(p.todayChange).toFixed(1) + '%' : 'Unavailable') + '</span></div>' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">VOL</span><span style="color:' + volColor + ';">' + volDisplay + '</span></div>' +
         '<div style="text-align:center;"><span style="display:block;font-size:0.48rem;color:var(--muted);letter-spacing:0.1em;">CHART</span><span style="color:' + chartColor + ';font-weight:700;">' + chartDisplay + '</span></div>' +
         '</div>';
     }
     var trend30Cell;
     if (!p || typeof p.change30d !== 'number') {
-      trend30Cell = '<div class="score-box-val white" style="font-size:0.72rem;">—</div>';
+      trend30Cell = '<div class="score-box-val white" style="font-size:0.72rem;">Unavailable</div>';
     } else {
       var c30 = p.change30d;
       var arrow30 = c30 >= 0 ? '▲' : '▼';
@@ -1579,16 +1228,16 @@ function renderBuyoutGrid() {
     var maBlock = maSignals.length > 0
       ? '<div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.25rem;">' +
         maSignals.map(function(s) {
-          return '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.4rem 0.55rem;background:' + s.bg + ';border-left:2px solid ' + s.color + ';color:var(--text);line-height:1.5;">' + s.text + '</div>';
+          return '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.4rem 0.55rem;background:' + s.bg + ';border-left:2px solid ' + s.color + ';color:var(--text);line-height:1.5;">' + SC_CONTRACT.esc(s.text) + '</div>';
         }).join('') +
         '</div>'
       : '';
     return '<div class="scanner-card" onclick="window.location.href=\'/catalyst-detail.html?ticker=' + d.ticker + '\'" style="cursor:pointer;">' +
-      '<div class="card-top"><div><div class="card-ticker">' + d.ticker + '</div><div style="font-family:var(--sans);font-size:0.72rem;color:var(--muted);">' + (d.company_name || '') + '</div></div><span class="card-grade ' + riskColor + '">' + d.buyout_risk + '</span></div>' +
-      '<div class="card-scores" style="grid-template-columns:1fr 1fr 1fr 1fr;"><div class="score-box"><div class="score-box-label">Buyout</div><div class="score-box-val ' + scoreColor + '">' + (d.buyout_score || 0) + '</div></div><div class="score-box"><div class="score-box-label">Cap</div><div class="score-box-val white" style="font-size:0.7rem;">' + mcap + '</div></div><div class="score-box"><div class="score-box-label">TAM/Cap</div><div class="score-box-val cyan">' + (d.tam_ratio ? d.tam_ratio + 'x' : '—') + '</div></div><div class="score-box"><div class="score-box-label">30D</div>' + trend30Cell + '</div></div>' +
+      '<div class="card-top"><div><div class="card-ticker">' + d.ticker + '</div><div style="font-family:var(--sans);font-size:0.72rem;color:var(--muted);">' + SC_CONTRACT.esc(d.company_name) + '</div></div><span class="card-grade ' + riskColor + '">' + (d.buyout_risk || 'Unavailable') + '</span></div>' +
+      '<div class="card-scores" style="grid-template-columns:1fr 1fr 1fr 1fr;"><div class="score-box"><div class="score-box-label">Buyout</div><div class="score-box-val ' + scoreColor + '">' + SC_CONTRACT.fmt(d.buyout_score, 0) + '</div></div><div class="score-box"><div class="score-box-label">Cap</div><div class="score-box-val white" style="font-size:0.7rem;">' + mcap + '</div></div><div class="score-box"><div class="score-box-label">TAM/Cap</div><div class="score-box-val cyan">' + SC_CONTRACT.fmt(d.tam_ratio, 1, 'x') + '</div></div><div class="score-box"><div class="score-box-label">30D</div>' + trend30Cell + '</div></div>' +
       liveBlock +
       maBlock +
-      (d.buyout_timeline ? '<div style="font-family:var(--mono);font-size:0.6rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,255,157,0.03);border-left:2px solid var(--accent2);color:var(--text);">' + d.buyout_timeline + '</div>' : '') +
+      (d.buyout_timeline ? '<div style="font-family:var(--mono);font-size:0.6rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,255,157,0.03);border-left:2px solid var(--accent2);color:var(--text);">' + SC_CONTRACT.esc(d.buyout_timeline) + '</div>' : '') +
       '<div style="font-family:var(--mono);font-size:0.58rem;color:rgba(0,212,255,0.35);margin-top:0.6rem;letter-spacing:0.06em;">View deep dive →</div>' +
     '</div>';
   }).join('');
@@ -1646,7 +1295,7 @@ async function openBillingPortal(ev) {
     btn.textContent = originalText;
     if (status) {
       status.style.color = 'var(--red)';
-      status.textContent = '⚠ ' + (err.message || 'Failed to open billing portal') + '. Email dsrackler@gmail.com to cancel manually.';
+      status.textContent = '⚠ ' + (err.message || 'Failed to open billing portal') + '. Email support@submarinecatalyst.com to cancel manually.';
     }
   }
 }
@@ -1712,62 +1361,7 @@ async function openBillingPortal(ev) {
     });
     var result = await res.json();
     if (result.events && result.events.length > 0) {
-      SCANNER_DATA = result.events.map(function(e) {
-        return {
-          ticker: e.ticker, drug: e.drug || '', indication: e.indication || 'Unknown',
-          type: e.type || 'PDUFA', date: e.date, grade: e.grade || 'WATCH',
-          poa: Number(e.poa) || 0, score: Number(e.score) || 0,
-          flags: e.flags || [], sell_news_risk: e.sell_news_risk || 'MODERATE',
-          move_score: Number(e.move_score) || 0, expected_move: e.expected_move || '',
-          net_edge_score: Number(e.net_edge_score) || Number(e.score) || 0,
-          dilution_risk: e.dilution_risk || 'UNKNOWN', dilution_score: Number(e.dilution_score) || 0,
-          dilution_flags: e.dilution_flags || [], runway_months: e.runway_months,
-          insider_signal: e.insider_signal || 'NEUTRAL',
-          shelf_active: e.shelf_active || false, atm_active: e.atm_active || false,
-          buyout_score: Number(e.buyout_score) || 0, buyout_risk: e.buyout_risk || 'LOW',
-          buyout_flags: e.buyout_flags || [], tam_ratio: Number(e.tam_ratio) || 0,
-          has_partnership: e.has_partnership || false, partner_name: e.partner_name || '',
-          acquirer_urgency_top: e.acquirer_urgency_top || '',
-          revenue_m: Number(e.revenue_m || e.revenue_M) || 0,
-          buyout_timeline: e.buyout_timeline || '',
-          buyout_timeline_months: Number(e.buyout_timeline_months) || 0,
-          buyout_probability_pct: Number(e.buyout_probability_pct) || 0,
-          estimated_market_cap: Number(e.estimated_market_cap) || 0,
-          cmc_risk: e.cmc_risk || 'UNKNOWN', cmc_flags: e.cmc_flags || [],
-          months_since_approval: e.months_since_approval || null,
-          data_confidence: e.data_confidence || '',
-          company_name: e.company_name || '',
-          innovation_score: Number(e.innovation_score) || 0,
-          innovation_factor: Number(e.innovation_factor) || 1.0,
-          innovation_flags: e.innovation_flags || [],
-          appreciation_signals: e.appreciation_signals || [],
-          ticker_role: e.ticker_role || 'primary',
-          primary_ticker: e.primary_ticker || '',
-          is_primary_ticker: e.is_primary_ticker !== false,
-          formulation_class: e.formulation_class || 'UNKNOWN',
-          cmc_score: Number(e.cmc_score) || 0,
-          clinical_poa: Number(e.clinical_poa) || 0,
-          operational_poa: Number(e.operational_poa) || 0,
-          cmc_haircut_pct: Number(e.cmc_haircut_pct) || 0,
-          runway_trustworthy: e.runway_trustworthy !== false,
-          rsi_14d: e.rsi_14d != null ? Number(e.rsi_14d) : null,
-          price_change_90d: e.price_change_90d != null ? Number(e.price_change_90d) : null,
-          volume_climax_flag: e.volume_climax_flag === true,
-          analyst_target_avg: e.analyst_target_avg != null ? Number(e.analyst_target_avg) : null,
-          analyst_target_proximity_pct: e.analyst_target_proximity_pct != null ? Number(e.analyst_target_proximity_pct) : null,
-          analyst_recommendation_mean: e.analyst_recommendation_mean != null ? Number(e.analyst_recommendation_mean) : null,
-          pdufa_is_friday_pm: e.pdufa_is_friday_pm === true,
-          is_nce: e.is_nce === true,
-          is_505b2: e.is_505b2 === true,
-          first_time_approver: e.first_time_approver === true,
-          cmo_audit_flag: e.cmo_audit_flag === true ||
-                          (MANUAL_CMC_OVERRIDES[e.ticker] && MANUAL_CMC_OVERRIDES[e.ticker].cmo_audit_flag === true),
-          stn_score: e.stn_score != null && isFinite(Number(e.stn_score)) ? Number(e.stn_score) : null,
-          leachable_risk_score: e.leachable_risk_score != null && isFinite(Number(e.leachable_risk_score)) ? Number(e.leachable_risk_score) : null,
-          cmo_audit_status: e.cmo_audit_status || null,
-          ich_q3e_compliance: e.ich_q3e_compliance === true ? true : (e.ich_q3e_compliance === false ? false : null)
-        };
-      });
+      SCANNER_DATA = result.events.map(function(e) { return SC_CONTRACT.event(e, 'scanner_api'); });
     }
   } catch (e) {
     console.warn('[SC] Failed to fetch live data:', e);
@@ -1785,9 +1379,9 @@ async function openBillingPortal(ev) {
         SCANNER_DATA.forEach(function(d) {
           var u = uniMap[d.ticker];
           if (!u) return;
-          if (!Number(d.estimated_market_cap) && Number(u.estimated_market_cap)) d.estimated_market_cap = Number(u.estimated_market_cap);
-          if (!Number(d.tam_ratio) && Number(u.tam_ratio)) d.tam_ratio = Number(u.tam_ratio);
-          if (Number(u.drug_tam_billions)) d.drug_tam_billions = Number(u.drug_tam_billions);
+          if (d.estimated_market_cap === null) d.estimated_market_cap = SC_CONTRACT.number(u.estimated_market_cap);
+          if (d.tam_ratio === null) d.tam_ratio = SC_CONTRACT.number(u.tam_ratio);
+          if (d.drug_tam_billions === null) d.drug_tam_billions = SC_CONTRACT.number(u.drug_tam_billions);
         });
       }
     } catch (err) {
@@ -1795,6 +1389,11 @@ async function openBillingPortal(ev) {
     }
   }
   window.DRUG_ASSETS_MAP = {};
+  // Two assets can share a ticker and a date. An ambiguous key names neither.
+  var nameAsset = function(key, name) {
+    var m = window.DRUG_ASSETS_MAP;
+    m[key] = key in m && m[key] !== name ? null : name;
+  };
   if (SCANNER_DATA.length > 0) {
     try {
       var assetTickers = SCANNER_DATA.map(function(d) { return d.ticker; }).filter(function(t, i, a) { return a.indexOf(t) === i; });
@@ -1806,14 +1405,14 @@ async function openBillingPortal(ev) {
         assetRows.forEach(function(a) {
           var displayName = a.brand_name || a.drug_name;
           if (!displayName) return;
-          if (a.parent_ticker && a.pdufa_date) window.DRUG_ASSETS_MAP[a.parent_ticker + '|' + a.pdufa_date] = displayName;
+          if (a.parent_ticker && a.pdufa_date) nameAsset(a.parent_ticker + '|' + a.pdufa_date, displayName);
           var companions = [].concat(
             Array.isArray(a.licensee_tickers) ? a.licensee_tickers : [],
             Array.isArray(a.royalty_tickers) ? a.royalty_tickers : [],
             a.partner_ticker ? [a.partner_ticker] : []
           );
           companions.forEach(function(tk) {
-            if (tk && a.pdufa_date) window.DRUG_ASSETS_MAP[tk + '|' + a.pdufa_date] = displayName;
+            if (tk && a.pdufa_date) nameAsset(tk + '|' + a.pdufa_date, displayName);
           });
         });
         console.log('[SC] drug_assets: indexed ' + Object.keys(window.DRUG_ASSETS_MAP).length + ' (ticker,date) pairs');
@@ -1823,7 +1422,8 @@ async function openBillingPortal(ev) {
     }
   }
   renderScanner();
-  if (SCANNER_DATA.length > 0 && SC_CONFIG.polygonApiKey) {
+  SC_VERIFY.load().then(function(ok) { if (ok) { SC_VERIFY.apply(SCANNER_DATA); renderScanner(); } });
+  if (SCANNER_DATA.length > 0) {
     var tickers = SCANNER_DATA.map(function(d) { return d.ticker; }).filter(function(t, i, a) { return a.indexOf(t) === i; });
     polyBulkSnapshot(tickers).then(function(snap) {
       var n = applyBulkSnapshot(snap);
@@ -1844,10 +1444,10 @@ async function openBillingPortal(ev) {
       approvedCompanies.forEach(function(c) {
         var tam = Number(c.drug_tam_billions) || 0;
         var mcap = Number(c.estimated_market_cap) || 0;
-        c.tam_ratio = (tam > 0 && mcap > 0) ? Math.round((tam * 1e9 / mcap) * 10) / 10 : 0;
+        c.tam_ratio = (tam > 0 && mcap > 0) ? Math.round((tam * 1e9 / mcap) * 10) / 10 : null;
       });
       window.BUYOUT_DATA = approvedCompanies;
-      if (SC_CONFIG.polygonApiKey) {
+      {
         var scannerTickers = {};
         SCANNER_DATA.forEach(function(d) { scannerTickers[d.ticker] = true; });
         var buyoutOnlyTickers = approvedCompanies
@@ -2022,10 +1622,6 @@ async function loadPRData() {
   var daysEl = document.getElementById('pr-days-filter');
   var daysBack = parseInt((daysEl && daysEl.value) || '7');
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem;"><div style="display:inline-block;width:20px;height:20px;border:2px solid rgba(0,212,255,0.2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;"></div><div style="font-family:var(--mono);font-size:0.72rem;color:var(--muted);margin-top:1rem;letter-spacing:0.1em;">Scanning press releases from last ' + daysBack + ' days...</div></div>';
-  if (!SC_CONFIG.finnhubApiKey) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem;font-family:var(--mono);font-size:0.72rem;color:var(--amber);">Finnhub API key not configured. PR scanner unavailable.</div>';
-    return;
-  }
   var sb = getSupabase();
   var uniRes = await sb.from('biotech_universe').select('ticker').eq('active', true).gt('estimated_market_cap', 50e6).order('estimated_market_cap', { ascending: false }).limit(200);
   var universe = uniRes && uniRes.data;
@@ -2041,8 +1637,8 @@ async function loadPRData() {
   for (var i = 0; i < universe.length; i += 10) {
     var batch = universe.slice(i, i + 10);
     await Promise.all(batch.map(function(u) {
-      var url = 'https://finnhub.io/api/v1/company-news?symbol=' + u.ticker + '&from=' + fromStr + '&to=' + toStr + '&token=' + SC_CONFIG.finnhubApiKey;
-      return fetch(url).then(function(r) { return r.ok ? r.json() : []; }).then(function(news) {
+      var url = '/api/v1/company-news?symbol=' + u.ticker + '&from=' + fromStr + '&to=' + toStr;
+      return SC_MARKET.get('finnhub', url).then(function(r) { return r.ok ? r.json() : []; }).then(function(news) {
         (news || []).slice(0, 10).forEach(function(n) {
           if (!n.headline || !n.datetime) return;
           var key = u.ticker + '|' + n.id;

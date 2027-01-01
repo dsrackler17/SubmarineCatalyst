@@ -59,8 +59,8 @@ main{flex:1;max-width:1000px;width:100%;margin:0 auto;padding:3rem 2rem;}
 .section-title{font-family:var(--mono);font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);margin-bottom:1.5rem;padding-bottom:0.75rem;border-bottom:1px solid var(--border);}
 
 .outcome-table{width:100%;border-collapse:collapse;margin-bottom:3rem;}
-.outcome-table th{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);text-align:left;padding:0.75rem 1rem;border-bottom:2px solid var(--border);white-space:nowrap;background:var(--surface);position:sticky;top:0;z-index:1;}
-.outcome-table td{font-family:var(--mono);font-size:0.78rem;padding:0.85rem 1rem;border-bottom:1px solid rgba(26,58,92,0.4);color:var(--text);vertical-align:top;}
+.outcome-table th{font-family:var(--mono);font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);text-align:left;padding:0.75rem;border-bottom:2px solid var(--border);white-space:nowrap;background:var(--surface);position:sticky;top:0;z-index:1;}
+.outcome-table td{font-family:var(--mono);font-size:0.78rem;padding:0.85rem 0.75rem;border-bottom:1px solid rgba(26,58,92,0.4);color:var(--text);vertical-align:top;}
 .outcome-table tr:hover{background:rgba(0,212,255,0.03);}
 
 .ticker-cell{font-weight:700;color:var(--white);letter-spacing:0.06em;}
@@ -209,7 +209,7 @@ footer a:hover{color:var(--accent);}
 <main>
   <div class="page-eyebrow">Performance</div>
   <h1 class="page-title">Track Record</h1>
-  <p class="page-sub">Three layers of evidence. Every live PDUFA classification documented against the actual FDA outcome — wins and losses both on the record. A 102-event retrospective backtest running the same PoA engine against 25 months of FDA history. And a $1M portfolio simulation that compounds each classification through time to show what a subscriber mirroring the calls would have experienced.</p>
+  <p class="page-sub">Three layers of evidence. Recorded PDUFA classifications against the actual FDA outcome, with the evidence for when each was issued. A reconstructed 102-event backtest: today's PoA engine run on past FDA decisions, not predictions made at the time. And a hypothetical $1M simulation that compounds those rows through time.</p>
 
   <div class="stats-strip">
     <div class="stat-cell">
@@ -238,7 +238,8 @@ footer a:hover{color:var(--accent);}
     Loading track record from database…
   </div>
 
-  <div class="section-title">Live Track Record — Pre-Decision Calls</div>
+  <div class="section-title">Recorded Classifications</div>
+  <p id="tr-provenance" role="note" style="font-family:var(--mono);font-size:0.72rem;color:var(--muted);line-height:1.75;margin-bottom:1rem;"></p>
   <table class="outcome-table">
     <thead>
       <tr>
@@ -251,10 +252,11 @@ footer a:hover{color:var(--accent);}
         <th>FDA Outcome</th>
         <th>Actual Move</th>
         <th>PoA ✓</th>
+        <th>Issued</th>
       </tr>
     </thead>
     <tbody id="tr-tbody">
-      <tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--muted);">Fetching track record from database…</td></tr>
+      <tr><td colspan="10" style="text-align:center;padding:2rem;color:var(--muted);">Fetching track record from database…</td></tr>
     </tbody>
   </table>
 
@@ -268,13 +270,13 @@ footer a:hover{color:var(--accent);}
        ═════════════════════════════════════════════════════════════════════ -->
   <hr class="backtest-divider">
 
-  <div class="page-eyebrow" style="margin-top:0.5rem;">Retrospective Validation</div>
+  <div class="page-eyebrow" style="margin-top:0.5rem;">Reconstructed, Not Live</div>
   <h2 class="page-title" style="font-size:1.7rem;">102-Event Backtest</h2>
-  <p class="page-sub">Every NME approval and CRL the FDA issued between February 2024 and March 2026. Rescored retroactively using the same PoA engine that runs on live events today. Built as a calibration test — not a curve-fit.</p>
+  <p class="page-sub">Every NME approval and CRL the FDA issued between February 2024 and March 2026. Rescored retroactively using the same PoA engine that runs on live events today. These PoA values were produced after the outcomes were known, so they are reconstructed, not predictions.</p>
 
   <div class="methodology-note">
     <strong>Methodology</strong>
-    PoA layer only. STN / dilution / convexity layers are <em>not</em> backtested — their inputs (30-day run-up, shelf registration status, cash runway, proximity) require point-in-time data unavailable for 2024 events. Those three layers stay validated by the live scorecard above. The scoring functions (<code>classifyIndication</code>, <code>getPathwayRate</code>, <code>parseAdcomMultiplier</code>) are byte-for-byte identical to the production <code>score-events</code> engine. Source: FDA CDER NME 2024 + 2025 lists and Drugs@FDA CRL database.
+    PoA layer only. STN / dilution / convexity layers are <em>not</em> backtested — their inputs (30-day run-up, shelf registration status, cash runway, proximity) require point-in-time data unavailable for 2024 events. Those three layers are not validated by this backtest. The scoring functions (<code>classifyIndication</code>, <code>getPathwayRate</code>, <code>parseAdcomMultiplier</code>) are byte-for-byte identical to the production <code>score-events</code> engine. Source: FDA CDER NME 2024 + 2025 lists and Drugs@FDA CRL database.
   </div>
 
   <div class="stats-strip">
@@ -446,7 +448,7 @@ footer a:hover{color:var(--accent);}
 
   <div class="page-eyebrow" style="margin-top:0.5rem;">Capital Simulation</div>
   <h2 class="page-title" style="font-size:1.7rem;">Portfolio IRR</h2>
-  <p class="page-sub">What a subscriber mirroring the live scanner calls would have experienced. $1M starting capital, fixed-percent position sizing, compounded chronologically through every resolved classification. Non-overlapping events, no leverage — so IRR collapses cleanly to CAGR.</p>
+  <p class="page-sub">Hypothetical simulation from recorded classifications. $1M starting capital, fixed-percent sizing, compounded in date order with no costs, slippage or liquidity limits. It assumes events never overlap, which real calendars do not guarantee. Nobody traded these results.</p>
 
   <div class="methodology-note">
     <strong>Methodology</strong>
@@ -542,7 +544,7 @@ footer a:hover{color:var(--accent);}
 
   <div class="methodology">
     <h3>How We Track Accuracy</h3>
-    <p>Every PDUFA event scored by Submarine Catalyst is logged before the FDA decision date. After the decision, the actual outcome (Approved, CRL, Delayed, Withdrawn) is recorded against our predicted PoA score and grade.</p>
+    <p>The Issued column shows whether a stored timestamp proves a row was recorded before the FDA decision. After the decision, the actual outcome (Approved, CRL, Delayed, Withdrawn) is recorded against our predicted PoA score and grade.</p>
     <p>A prediction is marked <strong style="color:var(--accent2)">correct</strong> if: the scanner scored PoA ≥ 65% and the drug was approved, OR the scanner scored PoA &lt; 50% and the drug received a CRL/rejection. Delayed events are not counted as wins or losses.</p>
     <h3 style="margin-top:2rem;">Sell-The-News (STN) Risk Score</h3>
     <p>Approval ≠ stock move. The scanner includes a <strong style="color:var(--white)">Post-Approval Move Score</strong> that predicts whether an FDA approval will actually move the stock. This was added after observing that RCKT was approved (PoA correct) but the stock dropped 20% — a textbook sell-the-news event.</p>
@@ -562,7 +564,7 @@ footer a:hover{color:var(--accent);}
     <h3 style="margin-top:2rem;">The Backtest — Why It Exists</h3>
     <p>A short live track record is a short live track record, and sophisticated biotech investors know it. The retrospective backtest runs the same PoA engine against every FDA NME decision from February 2024 forward — a fixed, auditable universe of 102 events pulled from the FDA CDER NME lists and the Drugs@FDA CRL database.</p>
     <p>The scoring code is the same code that runs in production: the three core functions (<code>classifyIndication</code>, <code>getPathwayRate</code>, <code>parseAdcomMultiplier</code>) are duplicated byte-for-byte from the live <code>score-events</code> edge function, with a synced-block comment preventing silent divergence. The backtest can only validate what production actually uses.</p>
-    <p>This page is updated within 24 hours of every live PDUFA resolution. The backtest is re-run any time production PoA logic changes. No exceptions. No deletions.</p>
+    <p>This page is updated within 24 hours of every live PDUFA resolution. The backtest is re-run any time production PoA logic changes, so its values can differ from earlier versions of this page.</p>
   </div>
 
   <div style="text-align:center;margin:2rem 0;">
@@ -582,6 +584,7 @@ footer a:hover{color:var(--accent);}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-contract.js?v=1"></script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
 // PAGE LOADER — live track record + 102-event backtest + portfolio IRR
@@ -615,6 +618,12 @@ if (sb) {
 // ═══════════════════════════════════════════════════════════════════════════
 // LIVE TRACK RECORD LOADER  (preserved logic from original page)
 // ═══════════════════════════════════════════════════════════════════════════
+const PROVENANCE = {
+  live: ['Before decision', 'issued before the decision day'],
+  after_decision: ['After decision', 'stored value is dated on or after the decision day'],
+  reconstructed: ['Reconstructed', 'reconstructed after the fact'],
+  unverified: ['Unverified', 'with no stored issue time, so timing is unverified']
+};
 async function loadTrackRecord() {
   let rows = [];
   try {
@@ -628,13 +637,13 @@ async function loadTrackRecord() {
   } catch (e) {
     console.error('[TR] Fetch failed:', e);
     document.getElementById('tr-tbody').innerHTML =
-      '<tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--red);">Unable to load track record. Please retry shortly.</td></tr>';
+      '<tr><td colspan="10" style="text-align:center;padding:2rem;color:var(--red);">Unable to load track record. Please retry shortly.</td></tr>';
     return;
   }
 
   if (!rows.length) {
     document.getElementById('tr-tbody').innerHTML =
-      '<tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--muted);">No events logged yet.</td></tr>';
+      '<tr><td colspan="10" style="text-align:center;padding:2rem;color:var(--muted);">No events logged yet.</td></tr>';
     document.getElementById('top-disclaimer').textContent =
       'Track record is being populated. Check back shortly.';
     return;
@@ -652,7 +661,7 @@ async function loadTrackRecord() {
   approvals.forEach(r => {
     const stn = String(r.scanner_stn_risk || '').toUpperCase();
     const mv  = Number(r.return_pct);
-    if (!stn || Number.isNaN(mv)) return;
+    if (!stn || r.return_pct === null || r.return_pct === undefined || Number.isNaN(mv)) return;
     let correctDir = null;
     if (stn === 'HIGH')          correctDir = mv <= 10;
     else if (stn === 'ELEVATED') correctDir = mv <= 15;
@@ -678,17 +687,24 @@ async function loadTrackRecord() {
     stnScored.length > 0 ? (stnScored.filter(s => s.correctDir).map(s => s.ticker).slice(0, 3).join(' · ') + ' correct') : 'no approvals yet';
 
   // --- Top disclaimer (dynamic, mentions all three layers) ---
-  const missNames = misses.map(m => m.ticker + ' (' + (m.actual_result || 'MISS') + ')').join(', ');
+  const missNames = SC_CONTRACT.esc(misses.map(m => m.ticker + ' (' + (m.actual_result || 'MISS') + ')').join(', '));
   const missText = misses.length > 0
     ? (' · ' + misses.length + ' miss' + (misses.length > 1 ? 'es' : '') + ' (' + missNames + ')')
     : '';
   const delayedCount = rows.filter(r => String(r.actual_result || '').toUpperCase() === 'DELAYED').length;
   const delayText = delayedCount > 0 ? (' · ' + delayedCount + ' delayed by company (not CRL)') : '';
   document.getElementById('top-disclaimer').innerHTML =
-    '⚠️ LIVE: ' + resolved.length + ' resolved event' + (resolved.length === 1 ? '' : 's') +
+    '⚠️ RECORDED: ' + resolved.length + ' resolved event' + (resolved.length === 1 ? '' : 's') +
     ' · ' + correct.length + '/' + resolved.length + ' accuracy (' + accuracy + '%)' +
     missText + delayText +
-    '. Plus 102-event retrospective backtest and $1M portfolio simulation below. Every future event logged — wins and losses alike. Past performance does not guarantee future results.';
+    '. The backtest and the $1M simulation below are reconstructed and hypothetical. Past performance does not guarantee future results.';
+
+  // --- How each row was issued. Only a stored issue time before the decision
+  // day proves a pre-decision call; nothing else on this page implies one.
+  const kinds = {};
+  rows.forEach(r => { const k = SC_CONTRACT.provenance(r, 'pdufa_date'); kinds[k] = (kinds[k] || 0) + 1; });
+  document.getElementById('tr-provenance').textContent = 'Issue-time evidence, ' + rows.length + ' rows: ' +
+    Object.keys(PROVENANCE).filter(k => kinds[k]).map(k => kinds[k] + ' ' + PROVENANCE[k][1]).join(' · ') + '.';
 
   // --- Render live table ---
   const tbody = document.getElementById('tr-tbody');
@@ -726,7 +742,7 @@ async function loadTrackRecord() {
     else if (stn === 'ELEVATED' || stn === 'MODERATE') stnColor = 'var(--amber)';
     else if (stn === 'LOW' || stn === 'VERY LOW')      stnColor = 'var(--accent2)';
     const stnCell = stn
-      ? '<td><span style="color:' + stnColor + ';">' + stn + '</span></td>'
+      ? '<td><span style="color:' + stnColor + ';">' + SC_CONTRACT.esc(stn) + '</span></td>'
       : '<td style="color:var(--muted);">—</td>';
 
     const tickerColor = isMiss ? ' style="color:var(--red);"' : '';
@@ -735,15 +751,16 @@ async function loadTrackRecord() {
       : '—';
 
     return '<tr' + rowStyle + '>' +
-      '<td class="ticker-cell"' + tickerColor + '>' + (r.ticker || '') + '</td>' +
-      '<td>' + (r.drug || '') + '</td>' +
-      '<td>' + (r.pdufa_date || '') + '</td>' +
+      '<td class="ticker-cell"' + tickerColor + '>' + SC_CONTRACT.esc(r.ticker || '') + '</td>' +
+      '<td>' + SC_CONTRACT.esc(r.drug || '') + '</td>' +
+      '<td>' + SC_CONTRACT.esc(r.pdufa_date || '') + '</td>' +
       '<td class="poa-cell">' + poaDisplay + '</td>' +
-      '<td>' + (r.scanner_grade || '—') + '</td>' +
+      '<td>' + SC_CONTRACT.esc(r.scanner_grade || '—') + '</td>' +
       stnCell +
       resultCell +
       moveCell +
       poaCell +
+      '<td>' + PROVENANCE[SC_CONTRACT.provenance(r, 'pdufa_date')][0] + '</td>' +
     '</tr>';
   }).join('');
 
@@ -832,6 +849,7 @@ async function loadBacktest() {
   }
 
   // --- Calibration curve ---
+  // Reconstructed buckets: a small bucket says little, so its count is shown.
   const midpoints = { '90-100': 95, '80-89': 85, '70-79': 75, '50-69': 60, '30-49': 40, '<30': 20 };
   const calibEl = document.getElementById('bt-calibration');
   if (!calib.length) {
@@ -840,7 +858,8 @@ async function loadBacktest() {
     calibEl.innerHTML = calib.map(b => {
       const n = Number(b.n || 0);
       const approved = Number(b.approved_count || 0);
-      const approvalRate = n > 0 ? (100 * approved / n) : 0;
+      if (!n) return '<div class="calib-row"><div class="calib-bucket">' + SC_CONTRACT.esc(b.bucket) + '%</div><div class="calib-n">n = 0</div><div class="calib-actual">Unavailable</div></div>';
+      const approvalRate = 100 * approved / n;
       const expectedMid = midpoints[b.bucket] ?? 50;
       const gap = approvalRate - expectedMid;
       const gapAbs = Math.abs(gap);
