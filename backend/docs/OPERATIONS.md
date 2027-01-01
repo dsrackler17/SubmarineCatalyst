@@ -77,7 +77,8 @@ Do each step on a Supabase branch database first.
 3. Back up. Apply 001 to 006. Create a login in `sc_worker`. Keep `sc_lab` out of the API's exposed schemas.
 4. Deploy `backend/functions/market-data` as a Supabase edge function with the new keys as its secrets. Turn off its built-in
    token check if the project uses the new signing keys: the function checks the caller itself.
-5. Deploy the site with all flags off. Check old pages, sign-in, and a Stripe test-mode purchase.
+5. In the repository's Settings, Pages, set the source to "GitHub Actions". Otherwise a second deploy also publishes the branch; `_config.yml` limits what it includes.
+   Deploy the site with all flags off. Check old pages, sign-in, and a Stripe test-mode purchase.
 6. Apply `proposed/legacy_lockdown.sql`. Until then paid columns are only as private as the current policies.
    Do steps 5 and 6 on the same day: old pages lose data once it is applied.
 7. Test signed-out, unpaid, expired, paid and admin accounts.
