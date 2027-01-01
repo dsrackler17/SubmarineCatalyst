@@ -627,11 +627,11 @@ function openModal(ticker) {
   // Timing table
   var dte = e.dte;
   var windows = [
-    {range: '> 90d',   label: 'WATCH LIST',      desc: 'IV flat. Monitor setup development. No premium deployment.'},
-    {range: '46–90d',  label: 'PRE-POSITIONING',  desc: 'IV beginning to inflate. Optimal window for structures with defined risk. Theta decay manageable.'},
-    {range: '22–45d',  label: 'ACCUMULATION',     desc: 'IV rising as event approaches. Premium cost increasing. Optimal risk/reward window for most directional structures.'},
+    {range: '> 90d',   label: 'WATCH LIST',      desc: 'IV flat. Event risk is usually not priced in yet.'},
+    {range: '46–90d',  label: 'PRE-POSITIONING',  desc: 'IV often begins to rise. Time decay is slower than it is closer to the event.'},
+    {range: '22–45d',  label: 'ACCUMULATION',     desc: 'IV rising as event approaches. Premium cost usually increases.'},
     {range: '8–21d',   label: 'EVENT WINDOW',     desc: 'Peak IV territory. Long premium cost elevated. Close proximity to binary resolution. High gamma.'},
-    {range: '1–7d',    label: 'GAMMA ZONE',       desc: 'Extreme gamma. Max crush risk on long premium. Maximum risk/reward for lottery-style structures only.'},
+    {range: '1–7d',    label: 'GAMMA ZONE',       desc: 'Extreme gamma. Max crush risk on long premium. A long option can lose its whole premium.'},
   ];
   var currentWindowLabel = entryWindow(dte).label;
   var timingHtml = windows.map(function(w) {

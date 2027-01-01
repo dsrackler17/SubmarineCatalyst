@@ -33,4 +33,13 @@ select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where 
 \echo '8. Required roles and extensions'
 select rolname from pg_roles where rolname in ('anon','authenticated','sc_worker');
 select name,installed_version from pg_available_extensions where name='btree_gist';
+\echo '9. Can a signed-in user change their own paid or admin status? (both must be f, or a policy must forbid it)'
+select c col, has_column_privilege('authenticated','public.profiles',c,'UPDATE') can_update from unnest(array['is_paid','is_admin']) c;
+\echo '10. Every table the public key can read or write, and whether row security is on'
+select c.relname, c.relrowsecurity rls_on, string_agg(distinct g.grantee||':'||g.privilege_type,', ' order by g.grantee||':'||g.privilege_type) grants
+from information_schema.role_table_grants g join pg_class c on c.relname=g.table_name join pg_namespace n on n.oid=c.relnamespace and n.nspname='public'
+where g.table_schema='public' and g.grantee in ('anon','authenticated','PUBLIC') group by 1,2 order by 2,1;
+\echo '11. Functions that run with owner rights and that the public key can call'
+select p.proname, has_function_privilege('anon',p.oid,'EXECUTE') anon from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+where n.nspname='public' and p.prosecdef and has_function_privilege('authenticated',p.oid,'EXECUTE') order by 1;
 commit;

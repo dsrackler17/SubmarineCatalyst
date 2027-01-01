@@ -1,0 +1,303 @@
+{
+ "checked_at": "2027-01-01",
+ "about": "Leads for a reviewer, found by sc.lookup in openFDA labels and ClinicalTrials.gov. Not approvals. supported: the FDA label names the condition. trial only: a registered trial names it. differs: the source found names another condition.",
+ "leads": {
+  "tolebrutinib": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT07898371",
+   "quote": "Multiple Sclerosis"
+  },
+  "lecanemab": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=9d1ff786-e577-410a-a273-c4d7d0e4e975",
+   "quote": "1 INDICATIONS AND USAGE LEQEMBI is indicated for the treatment of Alzheimer’s disease."
+  },
+  "leqembi": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=9d1ff786-e577-410a-a273-c4d7d0e4e975",
+   "quote": "1 INDICATIONS AND USAGE LEQEMBI is indicated for the treatment of Alzheimer’s disease."
+  },
+  "sabirnetug": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06511570",
+   "quote": "Alzheimer Disease"
+  },
+  "acu193": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06511570",
+   "quote": "Alzheimer Disease"
+  },
+  "zilganersen": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=af6ca330-46d3-4ed6-b2af-bd6db3133fd1",
+   "quote": "1 INDICATIONS AND USAGE ZANVASTRO is indicated for the treatment of Alexander disease in pediatric and adult patients."
+  },
+  "olezarsen": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0f51aa8e-8475-8cf9-e063-6394a90a6848",
+   "quote": "To reduce triglycerides (TG) in adults with familial chylomicronemia syndrome (FCS)."
+  },
+  "ulixacaltamide": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06087276",
+   "quote": "Essential Tremor"
+  },
+  "nimodipine": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a323ebd8-ef1b-439b-93d1-ba73a5b0127d",
+   "quote": "INDICATIONS AND USAGE Nimodipine is indicated for the improvement of neurological outcome by reducing the incidence and severity of ischemic deficits in patients with subarachnoid hemorrhage from ruptured intracranial berry aneurysms regardless of their post-ictus neurological condition (i.e., Hunt "
+  },
+  "auvelity": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dcefda7c-9a68-278e-e053-2995a90aec79",
+   "quote": "1 INDICATIONS AND USAGE AUVELITY is a combination of dextromethorphan, an uncompetitive N -methyl D -aspartate (NMDA) receptor antagonist and sigma-1 receptor agonist, and bupropion, an aminoketone and CYP450 2D6 inhibitor, indicated for the treatment of major depressive disorder (MDD) in adults ( 1"
+  },
+  "dexmethylphenidate": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00b5e716-5564-4bbd-acaf-df2bc45a5663",
+   "quote": "1 INDICATIONS AND USAGE AZSTARYS is indicated for the treatment of Attention Deficit Hyperactivity Disorder (ADHD) in patients 6 years of age and older."
+  },
+  "igalmi": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=99476e8c-2527-4cb0-9d67-9f9cd91343c6",
+   "quote": "1 INDICATIONS AND USAGE IGALMI is indicated for the acute treatment of agitation associated with schizophrenia, schizoaffective disorder, or bipolar I or II disorder in adults."
+  },
+  "vepdegestrant": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=484e21ba-8fe1-4c6d-b923-8ba4cf5b2f20",
+   "quote": "1 INDICATIONS AND USAGE VEPPANU is indicated for the treatment of adults with estrogen receptor (ER)-positive, human epidermal growth factor receptor 2 (HER2)-negative, estrogen receptor-1 (ESR1) -mutated advanced or metastatic breast cancer, as detected by an FDA-authorized test, with disease progr"
+  },
+  "gedatolisib": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=959d73ef-831f-4005-956c-210702270bda",
+   "quote": "1 INDICATIONS AND USAGE REVTORPYK is indicated in combination with fulvestrant, with or without palbociclib, for the treatment of adult patients with hormone receptor (HR)-positive, human epidermal growth factor receptor 2 (HER2)-negative locally advanced or metastatic breast cancer without a PIK3CA"
+  },
+  "camizestrant": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c54223d3-f3c7-4186-afa0-429d84805826",
+   "quote": "1 INDICATIONS AND USAGE ETCAMAH in combination with a CDK4/6 inhibitor (abemaciclib, palbociclib, or ribociclib) is indicated for the treatment of adult patients with hormone receptor (HR)-positive, human epidermal growth factor receptor 2 (HER2)-negative, locally advanced or metastatic breast cance"
+  },
+  "giredestrant": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2ff7bdd3-dd8b-43e5-b249-15b5483e4658",
+   "quote": "as a single agent for the adjuvant treatment of adults with estrogen receptor-positive (ER+), human epidermal growth factor receptor 2-negative (HER2-), stage I, II, and III breast cancer at intermediate to high risk of recurrence."
+  },
+  "iberdomide": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3663d9cb-3f66-48ae-bf0a-6958bc0888de",
+   "quote": "1 INDICATIONS AND USAGE ZENBEXUS is indicated, in combination with daratumumab and hyaluronidase-fihj and dexamethasone, for the treatment of adult patients with multiple myeloma who have received at least 1 prior line of therapy including a proteasome inhibitor and an immunomodulatory agent."
+  },
+  "anitocabtagene": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT07887672",
+   "quote": "Newly Diagnosed Multiple Myeloma"
+  },
+  "anito-cel": {
+   "result": "differs",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06626919",
+   "quote": "Muscular Diseases; Neuromuscular Manifestations; Autoimmune; Autoimmune Diseases; Autoimmune Diseases of the Nervous System; Myasthenia Gravis; Muscle Weakness"
+  },
+  "zidesamtinib": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3760e421-b523-4d9b-e063-6394a90ab94b",
+   "quote": "1 INDICATIONS AND USAGE JIDEYTRO is indicated for the treatment of adult patients with locally advanced or metastatic ROS1 -positive non-small cell lung cancer (NSCLC) who received a prior ROS1 kinase inhibitor [see Dosage and Administration ( 2.1 ), Clinical Studies ( 14.1 )] ."
+  },
+  "augtyro": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=fb526827-40ba-4462-94cf-179ae3b0cb8a",
+   "quote": "adult patients with locally advanced or metastatic ROS1- positive non-small cell lung cancer (NSCLC)."
+  },
+  "ivonescimab": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT05899608",
+   "quote": "Non-Small Cell Lung Cancer"
+  },
+  "zanzalintinib": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT07489495",
+   "quote": "Carcinoma, Renal Cell"
+  },
+  "bezuclastinib": {
+   "result": "differs",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=5c4298b3-7bf5-41c9-b595-4c01c7e9252b",
+   "quote": "1 INDICATIONS AND USAGE EKITNA™, in combination with sunitinib, is indicated for the treatment of adult patients with advanced gastrointestinal stromal tumors (GIST) who have received prior treatment with imatinib."
+  },
+  "ameluz": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=650daa9f-aeec-49ce-95b9-5fa20b988afd",
+   "quote": "lesion-directed and field-directed treatment of actinic keratoses (AKs) of mild-to-moderate severity on the face and scalp in adults."
+  },
+  "edotreotide": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c4d185c3-d520-462d-ba50-4f4ee485ace3",
+   "quote": "1 INDICATIONS AND USAGE Ga 68 DOTATOC Injection is indicated for use with positron emission tomography (PET) for the localization of somatostatin receptor positive neuroendocrine tumors (NETs) in adult and pediatric patients."
+  },
+  "efgartigimod": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=7104d9e5-9910-47f5-9a93-741ac50f43b6",
+   "quote": "generalized myasthenia gravis (gMG) chronic inflammatory demyelinating polyneuropathy (CIDP) VYVGART HYTRULO is a combination of efgartigimod alfa, a neonatal Fc receptor blocker, and hyaluronidase, an endoglycosidase, indicated for the treatment of adult patients with:"
+  },
+  "vyvgart": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=7104d9e5-9910-47f5-9a93-741ac50f43b6",
+   "quote": "generalized myasthenia gravis (gMG) chronic inflammatory demyelinating polyneuropathy (CIDP) VYVGART HYTRULO is a combination of efgartigimod alfa, a neonatal Fc receptor blocker, and hyaluronidase, an endoglycosidase, indicated for the treatment of adult patients with:"
+  },
+  "imsidolimab": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT05366855",
+   "quote": "Generalized Pustular Psoriasis"
+  },
+  "atacicept": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=24aa29f6-ccff-45d3-89af-4d26e525cef8",
+   "quote": "1 INDICATIONS AND USAGE TRUTAKNA is indicated to reduce proteinuria in adults with primary immunoglobulin A nephropathy (IgAN) at risk for disease progression."
+  },
+  "molbreevi": {
+   "result": "nothing found"
+  },
+  "tzield": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e8a39a5f-139c-4510-9777-71cbb00138fa",
+   "quote": "Delay the onset of Stage 3 type 1 diabetes (T1D) in adult and pediatric patients 1 year of age and older with Stage 2 T1D."
+  },
+  "teplizumab": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=e8a39a5f-139c-4510-9777-71cbb00138fa",
+   "quote": "Delay the onset of Stage 3 type 1 diabetes (T1D) in adult and pediatric patients 1 year of age and older with Stage 2 T1D."
+  },
+  "lifyorli": {
+   "result": "differs",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=6fcebfb5-19d6-4f63-b852-999d68a13729",
+   "quote": "1 INDICATIONS AND USAGE LIFYORLI is indicated in combination with nab-paclitaxel for the treatment of adults with platinum-resistant epithelial ovarian, fallopian tube, or primary peritoneal cancer who have received one to three prior systemic treatment regimens, at least one of which included bevac"
+  },
+  "relacorilant": {
+   "result": "differs",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=6fcebfb5-19d6-4f63-b852-999d68a13729",
+   "quote": "1 INDICATIONS AND USAGE LIFYORLI is indicated in combination with nab-paclitaxel for the treatment of adults with platinum-resistant epithelial ovarian, fallopian tube, or primary peritoneal cancer who have received one to three prior systemic treatment regimens, at least one of which included bevac"
+  },
+  "lorundrostat": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06153693",
+   "quote": "Hypertension"
+  },
+  "pariglasgene": {
+   "result": "differs",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ef9144f5-10c3-47d9-a7c6-ab5ff11e9bf8",
+   "quote": "INDICATIONS AND USAGE GENGLYCOS is indicated to reduce daily cornstarch intake as an adjunct to nutritional management in adult and pediatric patients 8 years of age and older with glycogen storage disease type Ia (GSDIa)."
+  },
+  "brecaparvovec": {
+   "result": "differs",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ef9144f5-10c3-47d9-a7c6-ab5ff11e9bf8",
+   "quote": "INDICATIONS AND USAGE GENGLYCOS is indicated to reduce daily cornstarch intake as an adjunct to nutritional management in adult and pediatric patients 8 years of age and older with glycogen storage disease type Ia (GSDIa)."
+  },
+  "ino-3107": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT04398433",
+   "quote": "Respiratory Papillomatosis"
+  },
+  "deramiocel": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT05126758",
+   "quote": "Muscular Dystrophies; Muscular Dystrophy, Duchenne; Muscular Disorders, Atrophic; Muscular Diseases; Neuromuscular Diseases; Genetic Diseases, X-Linked; Genetic Diseases, Inborn; Nervous System Diseases"
+  },
+  "tebipenem": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=f0511453-5f6f-4e3a-b7d0-a5cfde985656",
+   "quote": "1 INDICATIONS AND USAGE UTEBZI is a penem antibacterial indicated for the treatment of complicated urinary tract infections (cUTI), including pyelonephritis, caused by the following susceptible microorganisms:"
+  },
+  "mrna-1010": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT05585632",
+   "quote": "SARS-CoV-2; Influenza; RSV"
+  },
+  "clesrovimab": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c9004a92-40e8-4cdb-b22d-d07929f8fc3b",
+   "quote": "1 INDICATIONS AND USAGE ENFLONSIA ™ is indicated for the prevention of respiratory syncytial virus (RSV) lower respiratory tract disease in neonates and infants who are born during or entering their first RSV season."
+  },
+  "enflonsia": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c9004a92-40e8-4cdb-b22d-d07929f8fc3b",
+   "quote": "1 INDICATIONS AND USAGE ENFLONSIA ™ is indicated for the prevention of respiratory syncytial virus (RSV) lower respiratory tract disease in neonates and infants who are born during or entering their first RSV season."
+  },
+  "furoscix": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=eac958dd-8d43-e44e-e053-2995a90a4d5e",
+   "quote": "1 INDICATIONS AND USAGE FUROSCIX is indicated for the treatment of edema in pediatric patients weighing 43 kg and above and in adult patients with chronic heart failure or chronic kidney disease (CKD), including the nephrotic syndrome."
+  },
+  "oxylanthanum": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT06218290",
+   "quote": "Chronic Kidney Disease Requiring Chronic Dialysis"
+  },
+  "norelgestromin": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=10fa1458-c8ed-4197-922a-1ba7271d2b02",
+   "quote": "1 INDICATIONS AND USAGE Norelgestromin and ethinyl estradiol transdermal system is indicated for the prevention of pregnancy in women with a body mass index (BMI) < 30 kg/m 2 for whom a combined hormonal contraceptive is appropriate."
+  },
+  "syfovre": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=b4434e61-9ec9-4e0e-bd60-45aaa0a87e64",
+   "quote": "1 INDICATIONS AND USAGE SYFOVRE is indicated for the treatment of geographic atrophy (GA) secondary to age-related macular degeneration (AMD)."
+  },
+  "vrdn-001": {
+   "result": "trial only",
+   "where": "ClinicalTrials.gov, Conditions",
+   "url": "https://clinicaltrials.gov/study/NCT05176639",
+   "quote": "Thyroid Eye Disease"
+  },
+  "veligrotug": {
+   "result": "supported",
+   "where": "FDA label, Indications and Usage",
+   "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=11bc286a-5411-45af-af3f-69ad38efb610",
+   "quote": "1 INDICATIONS AND USAGE LUMVOA is indicated for the treatment of thyroid eye disease regardless of thyroid eye disease activity or duration."
+  }
+ }
+}

@@ -106,7 +106,11 @@ begin
  if e.id is null or e.locator is null or e.published_at is null or length(trim(e.locator))<3 then
   raise exception 'Approval needs a source URL, its location in the source, and a publication time'; end if;
  p := c.payload;
+ if c.kind='crl' then return sc_lab.publish_crl(c,e); end if;      -- 005
+ if c.kind='record' then return sc_lab.publish_record(c,e); end if;
  if c.kind='field' then
+  if p->>'field'='cmo_audit_flag' and p->'new_value'='true' and not sc_lab.names_483(c,e) then
+   raise exception 'A Form 483 claim needs an exact quote that names the Form 483'; end if;
   insert into sc_lab.field_revision(entity,entity_key,field,old_value,new_value,candidate_id,evidence_id)
   values(p->>'entity',p->>'entity_key',p->>'field',p->'old_value',p->'new_value',c.id,e.id);
   return jsonb_build_object('state','approve','published','field_revision');

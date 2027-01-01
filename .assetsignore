@@ -8,4 +8,5 @@
 backend
 node_modules
 wrangler.jsonc
+login-debug.html
 README.md

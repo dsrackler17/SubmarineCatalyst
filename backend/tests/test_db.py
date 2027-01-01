@@ -10,14 +10,15 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-from sc import biotech
+from sc import biotech, intake
 from sc.store import Store, StoreError
 
 HERE = Path(__file__).parents[1]
 DB = HERE / 'demo/db.sh'
 U = {k: f'00000000-0000-4000-8000-00000000000{i}' for i, k in enumerate(('paid', 'expired', 'free', 'admin'), 1)}
 API = {'sc_event_changes': 'public.sc_event_changes()', 'sc_macro_series': "public.sc_macro_series(array['t'])", 'sc_report_issue': "public.sc_report_issue('e','long enough reason')",
-       'sc_review_queue': 'public.sc_review_queue()', 'sc_review_decide': "public.sc_review_decide(1,'reject','because')"}
+       'sc_review_queue': 'public.sc_review_queue()', 'sc_review_decide': "public.sc_review_decide(1,'reject','because')",
+       'sc_crl_records': 'public.sc_crl_records()', 'sc_record_status': 'public.sc_record_status()', 'sc_verification_coverage': 'public.sc_verification_coverage()'}
 ENV, DIR = {}, None
 
 
@@ -74,7 +75,7 @@ class Base(unittest.TestCase):
 class Access(Base):
     def test_matrix(self):
         for fn, call in API.items():
-            admin_only = 'review' in fn
+            admin_only = 'review' in fn or 'coverage' in fn
             for who in ('anon', 'free', 'expired') + (('paid',) if admin_only else ()):
                 with self.subTest(fn=fn, who=who):
                     self.denied('permission denied' if who == 'anon' else 'Administrator required' if admin_only else 'Subscription required', as_, who, f'select {call};')
@@ -214,7 +215,7 @@ class Review(Base):
         doc = 'The FDA assigned a PDUFA target action date of August 14, 2026 for the application.'
         x = biotech.extraction_candidate(doc, dict(event_key='evt4', issuer_key='iss_a', asset_key='ast_a', indication_key='ind_a', cycle='1', event_type='pdufa', target_text='August 14, 2026', quote='PDUFA target action date of August 14, 2026'), {**EV, 'source': 'sec', 'key': 'k4'}, 'm')
         self.assertIn('event_revision', decide(Store(env=ENV).call('submit_candidate', x), evidence=None))
-        for c in biotech.legacy_candidates(json.loads((HERE / 'seed/legacy_overrides.json').read_text())):
+        for c in biotech.legacy_candidates(json.loads((HERE / 'seed/legacy_overrides.json').read_text()), json.loads((HERE / 'seed/indication_leads.json').read_text())['leads']):
             last = Store(env=ENV).call('submit_candidate', c)
         self.denied('Approval needs', lambda: decide(last, evidence=None))
 
@@ -243,15 +244,90 @@ class Operations(Base):
 
     def test_migrations_leave_existing_tables_alone(self):
         self.assertEqual(q("select count(*) from pg_trigger t join pg_class c on c.oid=tgrelid join pg_namespace n on n.oid=relnamespace where nspname='public' and not tgisinternal;"), '0')
-        self.assertEqual(q("select count(*) from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='public' and proname like 'sc\\_%';"), '5')
+        self.assertEqual(q("select count(*) from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='public' and proname like 'sc\\_%';"), '11')
 
     def test_proposed_lockdown_rehearsal(self):
-        body = (HERE / 'proposed/legacy_lockdown.sql').read_text().split('-- Rollback:')[0].replace('begin;\nrevoke', 'revoke').rsplit('commit;', 1)[0]
-        t = lambda who, sql: q(f"begin; {body} set local role {'anon' if who == 'anon' else 'authenticated'}; select set_config('request.jwt.claim.sub','{U.get(who, '')}',true) \\gset x\n{sql} rollback;")
-        self.assertEqual(t('anon', 'select count(date) from public.pdufa_events;'), '6')
-        self.denied('permission denied', lambda: t('free', 'select poa from public.pdufa_events;'))
-        self.denied('Subscription required', lambda: t('expired', 'select * from public.sc_paid_events();'))
-        self.assertEqual(t('paid', 'select count(*) from public.sc_paid_events();'), '6')
+        body = (HERE / 'proposed/legacy_lockdown.sql').read_text().split('begin;\ndo $$', 1)[1].rsplit('commit;', 1)[0]
+        # An older policy that lets everyone read must not win over the new rule.
+        old = 'alter table public.pdufa_events enable row level security; create policy wide on public.pdufa_events for all to anon, authenticated using (true) with check (true);'
+        t = lambda who, sql: q(f"begin; {old} do $${body} set local role {'anon' if who == 'anon' else 'authenticated'}; select set_config('request.jwt.claim.sub','{U.get(who, '')}',true) \\gset x\n{sql} rollback;")
+        n = q('select count(*) from public.pdufa_events;')
+        for table in ('pdufa_events', 'catalyst_events', 'biotech_universe', 'crl_events', 'insider_scores'):
+            self.assertGreater(int(q(f'select count(*) from public.{table};')), 0, table)
+            for who in ('anon', 'free', 'expired'):
+                self.assertEqual(t(who, f'select count(*) from public.{table};'), '0', (table, who))
+        for who in ('paid', 'admin'):
+            self.assertEqual(t(who, 'select count(*) from public.pdufa_events;'), n)
+        self.denied('permission denied', lambda: t('free', f"update public.profiles set is_paid=true where id='{U['free']}';"))
+        self.denied('permission denied', lambda: t('paid', 'delete from public.pdufa_events;'))
+        self.assertEqual(len(json.loads(t('anon', 'select public.sc_public_calendar();'))['events']), int(n))
+
+
+CRL = json.loads((HERE / 'seed/crl_intake.json').read_text(encoding='utf-8'))['records']
+
+
+class Verification(Base):
+    def test_grce_goes_through_review(self):
+        ids = [Store(env=ENV).call('submit_candidate', intake.candidate(r)) for r in CRL]
+        get = lambda: next((x for x in json.loads(as_('paid', 'select public.sc_crl_records();')) if x['ticker'] == 'GRCE'), None)
+        self.assertIsNone(get())
+        self.denied('Administrator required', lambda: decide(ids[0], evidence=None, who='paid'))
+        decide(ids[0], evidence=None); one = get()
+        self.assertEqual((one['crl_date'], sorted(one['deficiencies']), one['clinical_data_requested'], one['fda_meeting'], one['form_483']), ('2026-04-23', ['cmc', 'nonclinical'], False, 'none_disclosed', None))
+        decide(ids[1], evidence=None); two = get()
+        self.assertEqual((two['fda_meeting'], two['runway_through'], sorted(two['deficiencies']), len(two['history'])), ('held', None, ['cmc', 'nonclinical'], 2))
+        self.assertIn('000114036126029837', two['history'][1]['url'])
+        decide(ids[2], evidence=None); self.assertEqual(get()['runway_through'], '2028-12-31')
+        decide(ids[3], evidence=None); last = get(); self.assertIs(last['form_483'], True); self.assertEqual(last['fda_meeting'], 'held')
+        self.denied('Append a new revision', q, 'update sc_lab.crl_revision set drug=\'x\';')
+
+    def test_483_needs_a_quote_that_names_it(self):
+        key = lambda n, **p: Store(env=ENV).call('submit_candidate', dict(kind='crl', origin='import', dedupe_key=n, parser_version='p', payload=dict(crl_key='crl|t', ticker='ZZTT', company_name='C', drug='D', indication='I', crl_date='2026-01-02', deficiencies=['cmc'], summary='s', note='n') | p))
+        self.denied('exact quote', lambda: decide(key('v1', form_483=True)))
+        self.denied('exact quote', lambda: decide(key('v1b', form_483=True), evidence={**EV, 'quote': 'manufacturing deficiencies at the site'}))
+        decide(key('v2', form_483=True), evidence={**EV, 'quote': 'the FDA issued a Form FDA 483 to the site'})
+        self.denied('form_483', lambda: decide(key('v3', form_483=False)))
+        self.denied('own crl_key', lambda: decide(key('v4', crl_date='2026-01-03')))
+
+    def test_every_existing_row_is_queued_once_and_starts_unchecked(self):
+        got = json.loads(Store(env=ENV).sql('select sc_lab.queue_existing_records();'))
+        cov = lambda: {r['entity']: r for r in json.loads(as_('admin', 'select public.sc_verification_coverage();'))}
+        self.assertEqual(got['records'], sum(r['records'] for r in cov().values())); self.assertGreater(got['form_483_claims'], 0)
+        self.assertEqual(json.loads(Store(env=ENV).sql('select sc_lab.queue_existing_records();')), {'records': 0, 'form_483_claims': 0})
+        self.assertEqual({r['verified'] + r['disputed'] + r['not_queued'] for r in cov().values()}, {0})
+        status = lambda: json.loads(as_('paid', 'select public.sc_record_status();'))
+        self.assertEqual(status(), {'records': {}, 'form_483': []})
+        pick = lambda kind: q(f"select id||' '||(payload->>'entity')||'|'||(payload->>'entity_key') from sc_lab.candidate where parser_version='existing-records/1' and kind='{kind}' order by id limit 1;").split(' ', 1)
+        cid, key = pick('record'); self.denied('Approval needs', lambda: decide(cid, evidence=None)); decide(cid)
+        self.assertEqual(status()['records'][key]['state'], 'verified')
+        fid, fkey = pick('field'); self.denied('exact quote', lambda: decide(fid)); decide(fid, evidence={**EV, 'quote': 'received a Form 483 for the site'})
+        self.assertEqual(status()['form_483'], [fkey])
+        # A changed claim is a different claim: the old check no longer covers it.
+        entity = key.split('|')[0]; date_col = {'pdufa_events': 'date', 'catalyst_events': 'event_date', 'crl_events': 'crl_date'}[entity]
+        left = q(f"begin; update public.{entity} set {date_col}='2031-01-01' where sc_lab.record_key(to_jsonb({entity}))='{key.split('|', 1)[1].replace(chr(39), chr(39) * 2)}'; select count(*) from sc_lab.existing_records() where entity||'|'||record_key='{key.replace(chr(39), chr(39) * 2)}'; rollback;")
+        self.assertEqual(left, '0')
+
+    def test_record_key_is_the_same_in_three_languages(self):
+        rows = [dict(ticker=' ABc ', drug='X  y\tz', indication=None, date='2026-01-02'), dict(ticker='A', event_description='D|e', event_date='2026'), dict(ticker='Q', title='T', crl_date='2026-02-02'), dict(ticker='É', drug="O'B", indication='Alzheimer’s', date='Q3 2026')]
+        js = json.loads(subprocess.run(['node', '-e', 'const C=require(process.argv[1]);console.log(JSON.stringify(JSON.parse(process.argv[2]).map(C.recordKey)))', str(HERE.parent / 'js/sc-contract.js'), json.dumps(rows)], capture_output=True, text=True, check=True).stdout)
+        sql = [q("select sc_lab.record_key('" + json.dumps(r, ensure_ascii=False).replace("'", "''") + "'::jsonb);") for r in rows]
+        self.assertEqual(js, sql); self.assertEqual([intake.record_key(r) for r in rows], sql)
+
+    def test_scraped_text_is_not_a_drug_name(self):
+        names = ['ZZT — drug name needs update', 'Contact Us', 'Newsroom', 'DRUG', 'EX-99.1 2 x.htm EXHIBIT 99.1', '§ U.S. FDA set a PDUFA date', 'Forward-Looking Statements', ' ', 'deramiocel', 'PRAX-562', 'Press-fit 9', 'GTx-104 (nimodipine)']
+        want = [False] * 8 + [True] * 4
+        js = json.loads(subprocess.run(['node', '-e', 'const C=require(process.argv[1]);console.log(JSON.stringify(JSON.parse(process.argv[2]).map(C.drugNamed)))', str(HERE.parent / 'js/sc-contract.js'), json.dumps(names)], capture_output=True, text=True, check=True).stdout)
+        sql = [q("select sc_lab.drug_named('" + n + "');") == 't' for n in names]
+        self.assertEqual((js, sql, [intake.drug_named(n) for n in names]), (want, want, want))
+        cid = Store(env=ENV).call('submit_candidate', dict(kind='record', origin='import', dedupe_key='junk', parser_version='p', payload=dict(entity='pdufa_events', entity_key='k', drug='Contact Us')))
+        self.denied('does not name a drug', lambda: decide(cid))
+
+    def test_public_calendar_has_no_scores(self):
+        d = json.loads(as_('anon', 'select public.sc_public_calendar();'))
+        self.assertEqual(set().union(*(r.keys() for r in d['events'])), {'ticker', 'drug', 'indication', 'type', 'date', 'company_name', 'market_cap_tier', 'event_type'})
+        self.assertEqual(set().union(*(r.keys() for r in d['companies'])), {'ticker', 'company_name', 'market_cap_tier', 'sic_description', 'exchange', 'active'})
+        self.assertEqual({r['ticker'] for r in json.loads(as_('anon', "select public.sc_public_calendar('zzta');"))['events']}, {'ZZTA'})
+        self.assertEqual([as_(w, 'select public.sc_has_access();') for w in ('anon', 'free', 'expired', 'paid', 'admin')], ['f', 'f', 'f', 't', 't'])
 
 
 if __name__ == '__main__':

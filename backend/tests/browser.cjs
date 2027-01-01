@@ -3,7 +3,7 @@
 //   node backend/tests/browser.cjs [base-url] [screenshot-folder]
 'use strict';
 const { chromium } = require('playwright'), assert = require('node:assert/strict'), fs = require('node:fs');
-const BASE = process.argv[2] || 'http://127.0.0.1:8787', SHOTS = process.argv[3];
+const BASE = process.argv[2] || 'http://127.0.0.1:8787', SHOTS = process.argv[3], LOCKED = process.env.SC_LOCKED === '1';
 const OLD = ['/', '/calendar.html', '/track-record.html', '/how-institutions-trade.html', '/beginners-guide.html', '/behavior-patterns.html', '/chart-timing-biotech-pdufa.html', '/contact.html', '/fda-approval-rates-by-indication.html', '/fda-complete-response-letter.html', '/sec-dilution-signals-biotech.html', '/privacy.html', '/terms.html', '/login.html', '/signup.html', '/forgot-password.html'];
 const PAID = ['/crl-recovery.html', '/dashboard.html', '/scanner.html', '/compare.html', '/buyout-scanner.html', '/catalyst-detail.html?ticker=ZZTA', '/options.html', '/insider-conviction.html', '/pipeline-concentration.html', '/research.html'];
 const NEW = ['/macro.html', '/commodity.html?id=wti', '/commodity.html?id=crude-stocks', '/currency.html?id=usdcad', '/currency.html?id=eurusd', '/currency.html?id=usdjpy', '/changes.html'];
@@ -11,7 +11,7 @@ let pass = 0, fail = 0;
 async function t(name, fn) { try { await fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').slice(0, 6).join('\n     ')); } }
 
 (async () => {
-  const ready = await fetch(BASE + '/__demo/query', { method: 'POST', body: JSON.stringify({ table: 'pdufa_events', select: 'ticker', filters: [], order: [] }) }).then(r => r.json()).catch(e => ({ error: e }));
+  const ready = await fetch(BASE + '/__demo/rpc', { method: 'POST', body: JSON.stringify({ name: 'sc_public_calendar', args: {} }) }).then(r => r.json()).then(r => ({ data: r.data?.events })).catch(e => ({ error: e }));
   if (!ready.data?.length) { console.error('Demo server or its database is not running. Start backend/demo/demo.sh first.'); process.exit(2); }
   const browser = await chromium.launch();
   async function open(who, opt = {}) {
@@ -29,6 +29,7 @@ async function t(name, fn) { try { await fn(); pass++; console.log('ok   ' + nam
   const signedOut = async () => {
   const a = await open(); seen.push(a);
   for (const u of OLD) await t('signed out: ' + u, async () => { a.errors.length = 0; const s = await a.go(u); assert.ok(s.length > 100); assert.deepEqual(a.errors, []); assert.doesNotMatch(s, /\b(NaN|undefined)\b|\[object/); });
+  await t('signed out: calendar and detail show names and dates, no scores', async () => { const s = await a.go('/calendar.html'); assert.match(s, /ZZTA/); assert.doesNotMatch(s, /77\.5/); await a.go('/catalyst-detail.html?ticker=ZZTA'); await a.page.waitForURL('**/login.html'); });
   await t('navigation links resolve', async () => {
     await a.go('/'); const hrefs = await a.page.$$eval('a[href^="/"]', x => [...new Set(x.map(e => e.getAttribute('href').split('#')[0]))].filter(Boolean));
     for (const h of hrefs) assert.equal((await a.ctx.request.get(BASE + h)).status(), 200, h);
@@ -64,9 +65,18 @@ async function t(name, fn) { try { await fn(); pass++; console.log('ok   ' + nam
   await t('0.85 in a percent field is withheld', async () => { const s = await detail('ZZTD'); assert.doesNotMatch(s, /0\.85?%|85(\.0)?%/); assert.match(s, /Unavailable/); });
   await t('quarter guidance shows as a quarter', async () => { assert.match(await p.go('/dashboard.html'), /Q3 20\d\d/); });
   await t('scores with a missing input are unavailable', async () => {
-    const c = await p.go('/crl-recovery.html'); assert.match(c, /Score unavailable: no stored deficiency type, cash runway, CRL date/); assert.match(c, /Unverified: no source recorded/); assert.match(c, /Resolved: WITHDRAWN/); assert.match(c, /\b0mo\b/);
+    const c = await p.go('/crl-recovery.html'); assert.match(c, /Score unavailable: no stored deficiency type, cash runway, CRL date/); assert.match(c, /Source not checked/); assert.match(c, /GRCE/); assert.match(c, /leachables/i); assert.match(c, /2026-07-28/); assert.match(c, /Score unavailable: no stored score weight for CMC \+ nonclinical/); assert.doesNotMatch(c, /Form 483|483 FLAG|2028/); assert.match(c, /Resolved: WITHDRAWN/); assert.match(c, /\b0mo\b/);
     assert.match(await p.go('/pipeline-concentration.html'), /Score unavailable: no stored/);
   });
+  await t('CRL history links to the SEC documents', async () => {
+    await p.go('/crl-recovery.html'); const l = await p.page.$$eval('.crl-history a', x => x.map(a => a.href)); assert.equal(l.length, 2); for (const u of l) assert.match(u, /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1444192\//);
+    const g = p.page.locator('.crl-history').first(); await g.scrollIntoViewIfNeeded(); await shot(p.page, 'crl-grce');
+  });
+  await t('unsourced Form 483 flags are not shown', async () => { for (const u of ['/calendar.html', '/dashboard.html']) assert.doesNotMatch(await p.go(u), /483 FLAG/, u); assert.match(await p.go('/catalyst-detail.html?ticker=ZZTX'), /withheld until it has a source/); });
+  await t('rows say whether the source was checked', async () => { await p.go('/calendar.html'); await p.page.waitForSelector('.sc-verify'); assert.match(await p.page.innerText('body'), /Source not checked/); });
+  await t('live prices come through the server', async () => { const r = []; p.page.on('request', q => r.push(q.url())); await p.go('/dashboard.html'); await p.page.waitForTimeout(600); assert.ok(r.some(u => u.includes('/functions/v1/market-data')), 'no market request'); assert.match(await p.page.innerText('body'), /20\.5/); });
+  await t('markup in stored text stays text', async () => { for (const u of ['/crl-recovery.html', '/calendar.html', '/dashboard.html', '/catalyst-detail.html?ticker=ZZTX', '/buyout-scanner.html', '/options.html', '/insider-conviction.html', '/pipeline-concentration.html', '/scanner.html?ticker=ZZTX', '/compare.html']) { await p.go(u); assert.equal(await p.page.locator('b.xss').count(), 0, u); } });
+  await t('scraped text is not shown as a drug', async () => { for (const u of ['/calendar.html', '/dashboard.html', '/catalyst-detail.html?ticker=ZZTY']) { const s = await p.go(u); assert.match(s, /Drug not identified/i, u); assert.doesNotMatch(s, /Forward-Looking|has not publicly named/, u); } });
   await t('billing opens the test portal', async () => { await p.go('/dashboard.html'); const r = await p.page.evaluate(async () => (await fetch(SC_CONFIG.supabaseUrl + '/functions/v1/create-portal-session', { method: 'POST', headers: { Authorization: 'Bearer ' + (await scGetSession()).access_token }, body: '{}' })).json()); assert.match(r.url, /__demo\/stripe/); });
   for (const u of NEW) await t('paid: ' + u, async () => { p.errors.length = 0; const s = await p.go(u); assert.deepEqual(p.errors, []); assert.doesNotMatch(s, /\b(NaN|undefined)\b|could not be loaded/); if (!/changes/.test(u)) { assert.match(s, /SAMPLE DATA/); assert.match(s, /Delayed/); } await shot(p.page, 'paid' + u.replace(/\W+/g, '-')); });
   await t('macro: units, dates and kinds are shown', async () => { const s = await p.go('/macro.html'); for (const w of ['USD per barrel', 'million barrels', 'CAD per USD', 'USD per EUR', 'JPY per USD', 'Synthetic cross', 'Spot price', 'Reference rate', 'Retrieved', 'Dec 31, 2025']) assert.ok(s.includes(w), w); });
@@ -85,15 +95,19 @@ async function t(name, fn) { try { await fn(); pass++; console.log('ok   ' + nam
   for (const who of ['free', 'expired']) {
     const f = await open(who);
     for (const u of NEW) await t(who + ' is refused: ' + u, async () => assert.match(await f.go(u), /Subscription needed/));
+    await t(who + ': market data is refused', async () => { await f.go('/calendar.html'); assert.equal(await f.page.evaluate(async () => (await SC_MARKET.get('polygon', '/v3/reference/tickers/AAPL')).status), 403); });
+    await t(who + ': the calendar works without scores', async () => { const s = await f.go('/calendar.html'); assert.match(s, /ZZTA/); assert.doesNotMatch(s, /77\.5/); });
+    if (LOCKED) await t(who + ': the database gives no paid rows', async () => { assert.equal(await f.page.evaluate(async () => (await getSupabase().from('pdufa_events').select('*')).data.length), 0); });
     if (who === 'free') await t('free: detail page hides paid values', async () => { const s = await f.go('/catalyst-detail.html?ticker=ZZTA'); assert.doesNotMatch(s, /77\.5/); });
     await f.ctx.close();
   }
   const d = await open('admin'); seen.push(d);
   await t('admin: approval needs evidence, then publishes', async () => {
     assert.match(await d.go('/admin-review.html'), /No source recorded/); await shot(d.page, 'admin-review');
-    const c = d.page.locator('.n-queue article').last(), n = await d.page.locator('.n-queue article').count();
+    assert.match(await d.page.innerText('body'), /Source check of existing rows/); assert.match(await d.page.innerText('body'), /FDA Form 483/);
+    const c = d.page.locator('.n-queue article', { hasNotText: 'Existing row' }).filter({ hasNotText: 'cmo_audit_flag' }).filter({ hasNotText: 'CRL record' }).last(), n = await d.page.locator('.n-queue article').count();
     await c.locator('textarea').fill('Checked against the filing'); await c.getByText('Approve and publish').click(); await d.page.waitForTimeout(500); assert.match(await c.innerText(), /Approval needs/);
-    await c.locator('input[type=url]').fill('https://example.org/fixture/8k-8'); await c.locator('input[type=text]').fill('Item 8.01'); await c.locator('input[type=datetime-local]').fill('2026-12-01T12:00');
+    await c.locator('input[type=url]').fill('https://example.org/fixture/8k-8'); await c.locator('input[id$=-loc]').fill('Item 8.01'); await c.locator('input[type=datetime-local]').fill('2026-12-01T12:00');
     await c.getByText('Approve and publish').click(); await d.page.waitForTimeout(800); assert.equal(await d.page.locator('.n-queue article').count(), n - 1);
   });
   await t('admin: table of sources', async () => assert.match(await d.page.innerText('body'), /sample_boc/));

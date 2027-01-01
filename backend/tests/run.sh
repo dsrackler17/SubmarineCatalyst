@@ -3,19 +3,21 @@
 #   backend/tests/run.sh [/path/to/SC] [screenshot-folder]
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-kit=${1:-}; shots=${2:-}; out=$(mktemp -d); port=8799
+kit=${1:-}; shots=${2:-}; out=$(mktemp -d)
 export SC_KIT=$kit; [ -n "$kit" ] || unset SC_KIT
 run() { local n=$1; shift; "$@" >"$out/$n" 2>&1; echo $? >"$out/$n.code"; }
-run worker   bash -c 'cd backend && python3 -m unittest tests.test_sources tests.test_biotech tests.test_research' &
+run worker   bash -c 'cd backend && python3 -m unittest tests.test_sources tests.test_intake tests.test_biotech tests.test_research' &
 run database bash -c 'cd backend && python3 -m unittest tests.test_db' &
-run contract node --test backend/tests/contract.test.cjs &
+run contract node --test backend/tests/contract.test.cjs backend/tests/market-data.test.mjs &
+# name, web port, database port, lockdown on or off
 browser() {
-  PORT=$port SC_DEMO_PORT=54388 SC_DEMO_DIR=$out.db backend/demo/demo.sh $kit >"$out/demo.log" 2>&1 & local d=$!
+  local port=$2 shots=$shots; [ -z "$4" ] || { export SC_LOCKDOWN=1 SC_LOCKED=1; shots=; }
+  PORT=$port SC_DEMO_PORT=$3 SC_DEMO_DIR=$out.$1 backend/demo/demo.sh $kit >"$out/$1.log" 2>&1 & local d=$!
   for _ in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:$port/ && break; sleep .5; done
   node backend/tests/browser.cjs http://127.0.0.1:$port $shots; local c=$?
   kill -TERM $d; wait $d; return $c
 }
-if [ -n "$kit" ]; then run browser browser & else echo "browser: skipped, needs the kit folder"; fi
+if [ -n "$kit" ]; then run browser browser open 8799 54388 '' & run browser_locked browser locked 8801 54389 1 & else echo "browser: skipped, needs the kit folder"; fi
 [ -z "$kit" ] || { run kit_code bash -c "cd '$kit/code' && python3 -B test.py && node test.mjs" & }
 wait
 bad=0

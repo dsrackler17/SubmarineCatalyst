@@ -263,7 +263,7 @@
         <span class="section-meta" id="scan-timestamp">Loading...</span>
       </div>
       <p class="section-sub">
-        Insider buying within 90 days of a PDUFA with no concurrent dilution filing is one of the strongest signals in biotech.
+        Insider buying within 90 days of a PDUFA with no concurrent dilution filing scores highest in this model. It does not show what the insider knew or expected.
         This scanner ranks every company by insider conviction strength, cross-referenced with PDUFA proximity and SEC filing activity.
       </p>
 
@@ -300,7 +300,7 @@
           <strong style="color:var(--accent);">Cluster + C-Suite (10 pts)</strong> — 3+ unique insiders buying in 30d + C-suite = 10, Cluster only = 7, C-suite only = 5<br>
           <strong style="color:var(--accent);">PoA Alignment (10 pts)</strong> — Buying + PoA ≥ 70% = 10, ≥ 60% = 7, ≥ 50% = 4<br><br>
           Data refreshes daily via Finnhub insider transactions API. Individual Form 4 filings are stored and used to compute aggregate conviction per ticker.
-          The strongest signal: C-suite cluster buying $500K+ within 30 days of PDUFA, no dilution filings, PoA ≥ 70%.
+          The highest score: C-suite cluster buying $500K+ within 30 days of PDUFA, no dilution filings, PoA ≥ 70%.
         </div>
       </div>
 
@@ -314,8 +314,8 @@
         </select>
         <select id="insider-signal-filter" onchange="renderInsiderGrid()">
           <option value="all">All Signals</option>
-          <option value="bullish">STRONG BUY / BUY</option>
-          <option value="bearish">SELL Only</option>
+          <option value="bullish">Insiders bought</option>
+          <option value="bearish">Insiders sold</option>
         </select>
         <select id="insider-dilution-filter" onchange="renderInsiderGrid()">
           <option value="all">All Dilution Status</option>
@@ -417,15 +417,15 @@ function renderInsiderGrid() {
 
   document.getElementById('insider-count').textContent = filtered.length + ' of ' + INSIDER_DATA.length + ' tickers';
 
-  grid.innerHTML = filtered.map(function(d, i) {
+  grid.innerHTML = filtered.map(SC_CONTRACT.escRow).map(function(d, i) {
     var sig = (d.conviction_signal || 'NEUTRAL').toLowerCase();
     var scoreColor = d.conviction_score === null ? 'white' : d.conviction_score >= 75 ? 'green' : d.conviction_score >= 50 ? 'cyan' : d.conviction_score >= 25 ? 'amber' : 'red';
     var days = (d.days_to_pdufa === null || d.days_to_pdufa === undefined ? 9999 : d.days_to_pdufa);
     var proxColor = days <= 30 ? 'var(--red)' : days <= 90 ? 'var(--amber)' : 'var(--accent)';
 
-    var sigBadge = d.conviction_signal === 'STRONG_BUY' ? '<span style="color:var(--accent2);border:1px solid rgba(0,255,157,0.4);background:rgba(0,255,157,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">STRONG BUY</span>' :
-                   d.conviction_signal === 'BUY' ? '<span style="color:var(--accent);border:1px solid rgba(0,212,255,0.4);background:rgba(0,212,255,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">BUY</span>' :
-                   d.conviction_signal === 'SELL' ? '<span style="color:var(--red);border:1px solid rgba(255,68,68,0.4);background:rgba(255,68,68,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">SELL</span>' :
+    var sigBadge = d.conviction_signal === 'STRONG_BUY' ? '<span style="color:var(--accent2);border:1px solid rgba(0,255,157,0.4);background:rgba(0,255,157,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">HEAVY INSIDER BUYING</span>' :
+                   d.conviction_signal === 'BUY' ? '<span style="color:var(--accent);border:1px solid rgba(0,212,255,0.4);background:rgba(0,212,255,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">INSIDER BUYING</span>' :
+                   d.conviction_signal === 'SELL' ? '<span style="color:var(--red);border:1px solid rgba(255,68,68,0.4);background:rgba(255,68,68,0.08);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">INSIDER SELLING</span>' :
                    '<span style="color:var(--muted);border:1px solid rgba(90,122,153,0.3);padding:0.15rem 0.5rem;font-size:0.55rem;letter-spacing:0.08em;">' + (d.conviction_signal === 'NEUTRAL' ? 'NEUTRAL' : 'SIGNAL UNAVAILABLE') + '</span>';
 
     var dilutionClean = d.shelf_active === false && d.atm_active === false;

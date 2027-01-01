@@ -56,7 +56,7 @@ All were removed. The hand-written values are kept in `seed/legacy_overrides.jso
 - Was: the detail page asked for every column for signed-in users who had not paid (2055), and hid them in the page. Now it asks for five public columns.
 - The publishable key can still ask the database for paid columns directly. Whether the database refuses is unknown. `proposed/legacy_lockdown.sql` is ready for that.
 - Paid status and the admin email list are checked in the browser (`js/config.js` 46–53). That only controls what is drawn.
-- **`js/config.js` lines 6 and 7 hold Polygon and Finnhub keys that anyone can read.** Replace both keys and move the calls behind a server function.
+- The market-data keys left the pages. Calls now go through `backend/functions/market-data`. The old keys must still be replaced: they are in past commits.
 
 ## Track record
 

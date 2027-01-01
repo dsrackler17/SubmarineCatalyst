@@ -1,6 +1,6 @@
 // New pages are off until a flag here is true. A flag only hides a page: the
 // database functions check the subscription themselves. Load with defer, before sc-ui.js.
-window.SC_FLAGS = { macro: false, changes: false, review: false };
+window.SC_FLAGS = { macro: false, changes: false, review: false, verification: false };
 (function () {
   // The Bank of Canada asks paid services to show its notice before purchase.
   var note = document.getElementById('macro-notice');

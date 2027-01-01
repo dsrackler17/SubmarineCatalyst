@@ -223,7 +223,7 @@
     </div>
 
     <div class="stat-strip">
-      <div class="stat-cell"><div class="stat-label">Strong+ Setups</div><div class="stat-val green" id="stat-elite">—</div><div class="stat-sub">Net Edge ≥ 58</div></div>
+      <div class="stat-cell"><div class="stat-label">Strong+ scores</div><div class="stat-val green" id="stat-elite">—</div><div class="stat-sub">Net Edge ≥ 58</div></div>
       <div class="stat-cell"><div class="stat-label">≤ 30 Days Out</div><div class="stat-val cyan" id="stat-30d">—</div><div class="stat-sub">active window</div></div>
       <div class="stat-cell"><div class="stat-label">Avg PoA</div><div class="stat-val white" id="stat-poa">—</div><div class="stat-sub" id="stat-poa-n">calendar average</div></div>
       <div class="stat-cell"><div class="stat-label">Companies</div><div class="stat-val white" id="stat-scan">—</div><div class="stat-sub">unique tickers</div></div>
@@ -236,7 +236,7 @@
       </div>
       <div style="display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;align-items:center;">
         <select id="scanner-sort" onchange="renderScanner()" style="font-family:var(--mono);font-size:0.68rem;background:var(--surface);border:1px solid var(--border);color:var(--text);padding:0.4rem 0.75rem;">
-          <option value="score" selected>Sort: Net Edge ↓ (best setups)</option>
+          <option value="score" selected>Sort: Net Edge ↓ (highest first)</option>
           <option value="poa">Sort: PoA ↓</option>
           <option value="date_asc">Sort: Soonest First</option>
           <option value="innovation">Sort: Innovation ↓</option>
@@ -435,7 +435,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/config.js?v=3"></script>
+<script src="/js/sc-market.js?v=1"></script>
 <script src="/js/sc-contract.js?v=1"></script>
+<script src="/js/sc-verify.js?v=1"></script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
 // CORE STATE + HELPERS — defined FIRST so everything downstream can use them
@@ -498,6 +500,7 @@ function isPlaceholderDrug(s) {
   var t = String(s).trim();
   if (!t) return true;
   if (/^(placeholder|tbd|unknown|pending|null|drug)$/i.test(t)) return true;
+  if (!SC_CONTRACT.drugNamed(t)) return true;
   if (/pending\s+resolution/i.test(t)) return true;
   if (/name\s+pending/i.test(t)) return true;
   if (/^STN[\s-]?\d+$/i.test(t)) return true;
@@ -607,21 +610,21 @@ function resolveDrugName(d) {
 
 function buildCardDrugLabel(d) {
   var raw = String(d.drug || '').trim();
-  var type = String(d.type || 'PDUFA').trim();
-  var ticker = String(d.ticker || '').toUpperCase();
+  var type = SC_CONTRACT.esc(String(d.type || 'PDUFA').trim());
+  var ticker = SC_CONTRACT.esc(String(d.ticker || '').toUpperCase());
   if (isPlaceholderDrug(raw)) {
-    return { html: '<span style="color:var(--muted);font-style:italic;">Undisclosed ' + type + ' filing — ' + ticker + ' has not publicly named the candidate</span>' };
+    return { html: '<span style="color:var(--muted);font-style:italic;">Drug not identified in our data</span>' };
   }
   var resolved = resolveDrugName(d);
   if (resolved.confident && resolved.name && !isPlaceholderDrug(resolved.name)) {
-    return { html: resolved.name };
+    return { html: SC_CONTRACT.esc(resolved.name) };
   }
   var ind = String(d.indication || '').trim();
   var indU = ind.toUpperCase();
   if (ind && indU !== 'UNKNOWN' && indU !== 'INFECTIOUS' && indU !== 'NULL' && indU !== 'PENDING' && ind !== '—') {
-    return { html: 'Undisclosed ' + ind + ' candidate <span style="color:var(--muted);font-style:italic;font-size:0.72rem;">(' + ticker + ' has not publicly named)</span>' };
+    return { html: 'Drug not identified · ' + SC_CONTRACT.esc(ind) + ' <span style="color:var(--muted);font-style:italic;font-size:0.72rem;">(no name in our data)</span>' };
   }
-  return { html: '<span style="color:var(--muted);font-style:italic;">Undisclosed ' + type + ' candidate</span>' };
+  return { html: '<span style="color:var(--muted);font-style:italic;">Drug not identified in our data</span>' };
 }
 
 function cleanDrugDisplay(raw) { return resolveDrugName({ drug: raw }).name || ''; }
@@ -701,16 +704,15 @@ function classifyChart(change30d, volRatio, bars) {
 }
 
 async function polyBulkSnapshot(tickers) {
-  if (!SC_CONFIG.polygonApiKey || !tickers || tickers.length === 0) return {};
+  if (!tickers || tickers.length === 0) return {};
   tickers = tickers.filter(isValidTicker);
   if (tickers.length === 0) return {};
-  var apiKey = SC_CONFIG.polygonApiKey;
   var result = {};
   for (var i = 0; i < tickers.length; i += 250) {
     var chunk = tickers.slice(i, i + 250);
-    var url = 'https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',') + '&apiKey=' + apiKey;
+    var url = '/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',');
     try {
-      var res = await fetch(url);
+      var res = await SC_MARKET.get('polygon', url);
       if (!res.ok) { console.warn('[SC] Bulk snapshot HTTP ' + res.status); continue; }
       var data = await res.json();
       var rows = data && (data.tickers || data.results) || [];
@@ -739,14 +741,12 @@ function applyBulkSnapshot(snap) {
 }
 
 async function fetchPriceData(tickers) {
-  if (!SC_CONFIG.polygonApiKey) { console.warn('[SC] No polygonApiKey in SC_CONFIG'); return; }
   var originalLen = tickers.length;
   tickers = tickers.filter(isValidTicker);
   if (tickers.length < originalLen) {
     console.log('[SC] Polygon: skipped ' + (originalLen - tickers.length) + ' invalid ticker symbols');
   }
   if (tickers.length === 0) return;
-  var apiKey = SC_CONFIG.polygonApiKey;
   var today = new Date();
   var ago = new Date(today); ago.setDate(ago.getDate() - 35);
   var fromDate = ago.toISOString().split('T')[0];
@@ -754,13 +754,13 @@ async function fetchPriceData(tickers) {
   for (var i = 0; i < tickers.length; i += 5) {
     var batch = tickers.slice(i, i + 5);
     await Promise.all(batch.map(function(tk) {
-      var barsUrl = 'https://api.polygon.io/v2/aggs/ticker/' + tk + '/range/1/day/' + fromDate + '/' + toDate + '?adjusted=true&sort=asc&limit=40&apiKey=' + apiKey;
-      var detailsUrl = 'https://api.polygon.io/v3/reference/tickers/' + tk + '?apiKey=' + apiKey;
+      var barsUrl = '/v2/aggs/ticker/' + tk + '/range/1/day/' + fromDate + '/' + toDate + '?adjusted=true&sort=asc&limit=40';
+      var detailsUrl = '/v3/reference/tickers/' + tk;
       var hasSnapshotPrice = PRICE_DATA[tk] && PRICE_DATA[tk]._fromSnapshot;
       return Promise.all([
-        fetch(barsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
+        SC_MARKET.get('polygon', barsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }),
         hasSnapshotPrice
-          ? fetch(detailsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
+          ? SC_MARKET.get('polygon', detailsUrl).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
           : Promise.resolve(null)
       ]).then(function(results) {
         var data = results[0], details = results[1];
@@ -923,7 +923,7 @@ function renderScanner() {
       ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(245,166,35,0.4);background:rgba(245,166,35,0.08);color:var(--amber);margin-left:0.4rem;vertical-align:middle;" title="' + d.ticker + ' exposure to this PDUFA is via ' + d.ticker_role + ' arrangement with ' + (d.primary_ticker || 'commercial partner') + '">' + d.ticker_role.toUpperCase() + '</span>'
       : '';
     var auditBadge = d.cmo_audit_flag
-      ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(255,68,68,0.6);background:rgba(255,68,68,0.12);color:var(--red);margin-left:0.4rem;vertical-align:middle;" title="FDA Form 483 issued at CMO within last 18 months — elevated CMC CRL risk">483 FLAG</span>'
+      ? '<span style="display:inline-block;font-family:var(--mono);font-size:0.5rem;font-weight:700;letter-spacing:0.08em;padding:0.1rem 0.4rem;border:1px solid rgba(255,68,68,0.6);background:rgba(255,68,68,0.12);color:var(--red);margin-left:0.4rem;vertical-align:middle;" title="FDA Form 483 at the contract manufacturer, matched to a source">483 FLAG</span>'
       : '';
     var stn = has(d.stn_score) ? Math.round(d.stn_score) : null;
     var stnBoxColor = pick(stn, [[65, 'red'], [35, 'amber']], 'green', 'white');
@@ -1064,12 +1064,12 @@ function renderScanner() {
       '<div class="card-top">' +
         '<div>' +
           '<div class="card-ticker">' + d.ticker + ' ' + daysPillHtml + stnPill + auditBadge + royaltyBadge + multiBadge + '</div>' +
-          (d.company_name && String(d.company_name).trim() && String(d.company_name).trim().toUpperCase() !== d.ticker.toUpperCase() ? '<div style="font-family:var(--sans);font-size:0.7rem;color:var(--muted);letter-spacing:0.02em;margin-top:0.15rem;line-height:1.3;">' + String(d.company_name).trim() + '</div>' : '') +
+          (d.company_name && String(d.company_name).trim() && String(d.company_name).trim().toUpperCase() !== d.ticker.toUpperCase() ? '<div style="font-family:var(--sans);font-size:0.7rem;color:var(--muted);letter-spacing:0.02em;margin-top:0.15rem;line-height:1.3;">' + SC_CONTRACT.esc(String(d.company_name).trim()) + '</div>' : '') +
           '<div class="card-date">' + esc(d.date_label || 'Date unavailable') + ' · ' + esc(d.type || 'Type unavailable') + (isRoyalty && d.primary_ticker ? ' · via ' + d.primary_ticker : '') + '</div>' +
         '</div>' +
         gradeBadge(d.grade) +
       '</div>' +
-      '<div class="card-drug">' + drugLabel + '</div>' +
+      '<div class="card-drug">' + drugLabel + ' ' + SC_VERIFY.badge(d) + '</div>' +
       '<div class="card-indication">' + (d.indication ? esc(d.indication) : 'Indication unavailable') + '</div>' +
       '<div class="card-scores">' +
         '<div class="score-box"><div class="score-box-label">PoA</div><div class="score-box-val ' + (has(d.poa) ? 'green' : 'white') + '" title="' + (d.poa_quality === 'unit_conflict' ? 'Withheld: stored value has a unit conflict and needs review' : 'Model PoA score (' + d.poa_kind + ')') + '">' + SC_CONTRACT.pct(d.poa) + '</div></div>' +
@@ -1228,16 +1228,16 @@ function renderBuyoutGrid() {
     var maBlock = maSignals.length > 0
       ? '<div style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.25rem;">' +
         maSignals.map(function(s) {
-          return '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.4rem 0.55rem;background:' + s.bg + ';border-left:2px solid ' + s.color + ';color:var(--text);line-height:1.5;">' + s.text + '</div>';
+          return '<div style="font-family:var(--mono);font-size:0.6rem;padding:0.4rem 0.55rem;background:' + s.bg + ';border-left:2px solid ' + s.color + ';color:var(--text);line-height:1.5;">' + SC_CONTRACT.esc(s.text) + '</div>';
         }).join('') +
         '</div>'
       : '';
     return '<div class="scanner-card" onclick="window.location.href=\'/catalyst-detail.html?ticker=' + d.ticker + '\'" style="cursor:pointer;">' +
-      '<div class="card-top"><div><div class="card-ticker">' + d.ticker + '</div><div style="font-family:var(--sans);font-size:0.72rem;color:var(--muted);">' + (d.company_name || '') + '</div></div><span class="card-grade ' + riskColor + '">' + (d.buyout_risk || 'Unavailable') + '</span></div>' +
+      '<div class="card-top"><div><div class="card-ticker">' + d.ticker + '</div><div style="font-family:var(--sans);font-size:0.72rem;color:var(--muted);">' + SC_CONTRACT.esc(d.company_name) + '</div></div><span class="card-grade ' + riskColor + '">' + (d.buyout_risk || 'Unavailable') + '</span></div>' +
       '<div class="card-scores" style="grid-template-columns:1fr 1fr 1fr 1fr;"><div class="score-box"><div class="score-box-label">Buyout</div><div class="score-box-val ' + scoreColor + '">' + SC_CONTRACT.fmt(d.buyout_score, 0) + '</div></div><div class="score-box"><div class="score-box-label">Cap</div><div class="score-box-val white" style="font-size:0.7rem;">' + mcap + '</div></div><div class="score-box"><div class="score-box-label">TAM/Cap</div><div class="score-box-val cyan">' + SC_CONTRACT.fmt(d.tam_ratio, 1, 'x') + '</div></div><div class="score-box"><div class="score-box-label">30D</div>' + trend30Cell + '</div></div>' +
       liveBlock +
       maBlock +
-      (d.buyout_timeline ? '<div style="font-family:var(--mono);font-size:0.6rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,255,157,0.03);border-left:2px solid var(--accent2);color:var(--text);">' + d.buyout_timeline + '</div>' : '') +
+      (d.buyout_timeline ? '<div style="font-family:var(--mono);font-size:0.6rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,255,157,0.03);border-left:2px solid var(--accent2);color:var(--text);">' + SC_CONTRACT.esc(d.buyout_timeline) + '</div>' : '') +
       '<div style="font-family:var(--mono);font-size:0.58rem;color:rgba(0,212,255,0.35);margin-top:0.6rem;letter-spacing:0.06em;">View deep dive →</div>' +
     '</div>';
   }).join('');
@@ -1422,7 +1422,8 @@ async function openBillingPortal(ev) {
     }
   }
   renderScanner();
-  if (SCANNER_DATA.length > 0 && SC_CONFIG.polygonApiKey) {
+  SC_VERIFY.load().then(function(ok) { if (ok) { SC_VERIFY.apply(SCANNER_DATA); renderScanner(); } });
+  if (SCANNER_DATA.length > 0) {
     var tickers = SCANNER_DATA.map(function(d) { return d.ticker; }).filter(function(t, i, a) { return a.indexOf(t) === i; });
     polyBulkSnapshot(tickers).then(function(snap) {
       var n = applyBulkSnapshot(snap);
@@ -1446,7 +1447,7 @@ async function openBillingPortal(ev) {
         c.tam_ratio = (tam > 0 && mcap > 0) ? Math.round((tam * 1e9 / mcap) * 10) / 10 : null;
       });
       window.BUYOUT_DATA = approvedCompanies;
-      if (SC_CONFIG.polygonApiKey) {
+      {
         var scannerTickers = {};
         SCANNER_DATA.forEach(function(d) { scannerTickers[d.ticker] = true; });
         var buyoutOnlyTickers = approvedCompanies
@@ -1621,10 +1622,6 @@ async function loadPRData() {
   var daysEl = document.getElementById('pr-days-filter');
   var daysBack = parseInt((daysEl && daysEl.value) || '7');
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem;"><div style="display:inline-block;width:20px;height:20px;border:2px solid rgba(0,212,255,0.2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;"></div><div style="font-family:var(--mono);font-size:0.72rem;color:var(--muted);margin-top:1rem;letter-spacing:0.1em;">Scanning press releases from last ' + daysBack + ' days...</div></div>';
-  if (!SC_CONFIG.finnhubApiKey) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem;font-family:var(--mono);font-size:0.72rem;color:var(--amber);">Finnhub API key not configured. PR scanner unavailable.</div>';
-    return;
-  }
   var sb = getSupabase();
   var uniRes = await sb.from('biotech_universe').select('ticker').eq('active', true).gt('estimated_market_cap', 50e6).order('estimated_market_cap', { ascending: false }).limit(200);
   var universe = uniRes && uniRes.data;
@@ -1640,8 +1637,8 @@ async function loadPRData() {
   for (var i = 0; i < universe.length; i += 10) {
     var batch = universe.slice(i, i + 10);
     await Promise.all(batch.map(function(u) {
-      var url = 'https://finnhub.io/api/v1/company-news?symbol=' + u.ticker + '&from=' + fromStr + '&to=' + toStr + '&token=' + SC_CONFIG.finnhubApiKey;
-      return fetch(url).then(function(r) { return r.ok ? r.json() : []; }).then(function(news) {
+      var url = '/api/v1/company-news?symbol=' + u.ticker + '&from=' + fromStr + '&to=' + toStr;
+      return SC_MARKET.get('finnhub', url).then(function(r) { return r.ok ? r.json() : []; }).then(function(news) {
         (news || []).slice(0, 10).forEach(function(n) {
           if (!n.headline || !n.datetime) return;
           var key = u.ticker + '|' + n.id;

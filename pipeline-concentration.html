@@ -179,7 +179,7 @@
     <div class="paywall-gate" id="gate">
       <div style="font-size:2rem;margin-bottom:1rem;">🔒</div>
       <h2>Subscription Required</h2>
-      <p>Access the Pipeline Concentration Risk Scanner with single-asset dependency scoring, position sizing guidance, and revenue diversification analysis.</p>
+      <p>Access the Pipeline Concentration Risk Scanner with single-asset dependency scoring, a general position-size guide, and revenue diversification analysis.</p>
       <a href="/signup.html">Subscribe — $29.99/month</a>
     </div>
 
@@ -188,7 +188,7 @@
         <h2 class="section-title">Pipeline Concentration Risk</h2>
         <span class="section-meta" id="scan-timestamp">Loading...</span>
       </div>
-      <p class="section-sub">A biotech with one Phase 3 asset and nothing behind it is binary — that PDUFA is life or death. A company with three Phase 3 assets can survive one failure. This scanner scores single-asset dependency to inform position sizing on PDUFA binary events.</p>
+      <p class="section-sub">A biotech with one Phase 3 asset and nothing behind it is binary — that PDUFA is life or death. A company with three Phase 3 assets can survive one failure. This scanner scores single-asset dependency and shows how much rests on one decision.</p>
 
       <div class="stat-strip">
         <div class="stat-cell"><div class="stat-label">Single-Pipeline</div><div class="stat-val red" id="stat-single">—</div><div class="stat-sub">extreme binary risk</div></div>
@@ -198,13 +198,14 @@
       </div>
 
       <div class="size-guide">
-        <div class="size-guide-title">Position Sizing Reference (not investment advice)</div>
+        <div class="size-guide-title">General position-size guide</div>
         <div class="size-guide-grid">
           <div class="size-guide-cell"><div class="size-guide-label">Extreme</div><div class="size-guide-val" style="color:var(--red);">1-2%</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">single pipeline, no revenue</div></div>
           <div class="size-guide-cell"><div class="size-guide-label">High</div><div class="size-guide-val" style="color:var(--amber);">2-4%</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">1-2 assets, minimal revenue</div></div>
           <div class="size-guide-cell"><div class="size-guide-label">Moderate</div><div class="size-guide-val" style="color:var(--accent);">4-6%</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">2-3 assets or revenue floor</div></div>
           <div class="size-guide-cell"><div class="size-guide-label">Low</div><div class="size-guide-val" style="color:var(--accent2);">6-10%</div><div style="font-family:var(--mono);font-size:0.5rem;color:var(--muted);margin-top:0.2rem;">diversified pipeline + revenue</div></div>
         </div>
+        <p style="font-size:0.72rem;color:var(--muted);margin:0.6rem 0 0;">General education, as a share of a whole portfolio. These ranges are illustrations. They do not consider your finances, goals or other holdings, and they are not a recommendation for any company. A position can lose everything.</p>
       </div>
 
       <div class="method-panel">
@@ -406,7 +407,7 @@ function renderPipelineGrid() {
 
   document.getElementById('pipe-count').textContent = filtered.length + ' of ' + PIPELINE_DATA.length + ' companies';
 
-  document.getElementById('pipe-grid').innerHTML = filtered.map(function(d, i) {
+  document.getElementById('pipe-grid').innerHTML = filtered.map(SC_CONTRACT.escRow).map(function(d, i) {
     var known = d.concentration_score !== null, lvl = known ? d.concentration_level.toLowerCase() : 'unknown';
     var badgeCls = 'badge-' + lvl;
     var scoreColor = !known ? 'white' : d.concentration_score >= 70 ? 'red' : d.concentration_score >= 50 ? 'amber' : d.concentration_score >= 30 ? 'cyan' : 'green';

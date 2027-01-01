@@ -67,9 +67,34 @@ test('no service credential reaches the browser', () => {
     for (const m of t.matchAll(/eyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g)) assert.notEqual(JSON.parse(Buffer.from(m[1], 'base64url')).role, 'service_role', f);
   }
 });
+test('served files hold no provider key, provider address or private email', () => {
+  const ignore = read('.assetsignore').split('\n'), served = [...pages, ...fs.readdirSync(ROOT + '/js').map(x => 'js/' + x)].filter(f => !ignore.includes(f));
+  for (const f of served) assert.doesNotMatch(read(f), /api\.polygon\.io|finnhub\.io\/api|polygonApiKey|finnhubApiKey|apiKey=|adminEmails/, f);
+  assert.ok(!served.includes('login-debug.html'));
+});
+test('no promise of returns and no personal advice', () => {
+  const bad = /conviction siz|best risk\/reward|optimal (setup|entry|window|risk)|exit liquidity|easy money|skip or play|avoid the trade|strong buy|clearest sell|size accordingly|massive upside|take profits before|make you money|(?<!not |n't |cannot )guaranteed? (returns?|profits?|gains?)|real edge|edge lives/i;
+  for (const f of pages) assert.doesNotMatch(read(f), bad, f);
+  assert.match(read('pipeline-concentration.html'), /not a recommendation for any company/); assert.match(read('options.html'), /Long Call|Straddle|Spread/i);
+});
+test('a Form 483 claim is withheld until it has a source', () => {
+  const e = C.event({ ticker: 'A', drug: 'd', cmo_audit_flag: true, cmo_audit_status: 'Warning Letter' }, 'pdufa_events');
+  assert.equal(e.cmo_audit_flag, null); assert.equal(e.cmo_audit_status, null); assert.equal(e._quality.cmo_audit_flag, 'unverified_claim');
+  assert.deepEqual(C.event({ flags: ['🚨 Form 483 at CMO', 'Low cash'] }, 'pdufa_events').flags, ['Low cash']);
+  assert.equal(C.event({ cmo_audit_flag: false }, 'pdufa_events').cmo_audit_flag, false);
+  assert.doesNotMatch(read('crl-recovery.html'), /MANUAL_CRL_SEEDS|GRCE/);
+});
+test('a paying user keeps access when is_admin cannot be read', async () => {
+  const run = async (row, adminReadable) => {
+    const sb = { from: () => { let cols; const q = { select: c => { cols = c; return q; }, eq: () => q, single: async () => !adminReadable && /is_admin/.test(cols) ? { data: null, error: { message: 'no column' } } : { data: row, error: null } }; return q; } };
+    const ctx = { supabase: { createClient: () => sb }, console: { warn() {}, error() {} }, setTimeout, window: { location: {} } };
+    vm.runInNewContext(read('js/config.js') + ';globalThis.out = scGetProfile("u");', ctx); return (await ctx.out).is_paid;
+  };
+  assert.deepEqual([await run({ is_paid: true }, false), await run({ is_paid: false }, false), await run({ is_paid: false, is_admin: true }, true), await run({ is_paid: false, is_admin: false }, true)], [true, false, true, false]);
+});
 test('new pages are off by default', () => {
   const ctx = { window: {}, document: { querySelector: () => null, getElementById: () => null } }; vm.runInNewContext(read('js/sc-flags.js'), ctx);
-  assert.deepEqual({ ...ctx.window.SC_FLAGS }, { macro: false, changes: false, review: false });
+  assert.deepEqual({ ...ctx.window.SC_FLAGS }, { macro: false, changes: false, review: false, verification: false });
 });
 
 const data = (o) => ({ series: o, health: {} }), s = (points, source = 'x') => ({ points, source, units: 'u', url: 'https://x', retrieved_at: '2026-01-01' });

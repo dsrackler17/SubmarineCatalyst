@@ -185,8 +185,8 @@ footer a:hover{color:var(--accent);}
 
   <div class="callout">
     <p>Each PDUFA event in the scanner is assessed against all five patterns simultaneously. The combination of PoA range, STN Risk, Dilution Intelligence, runway, insider activity, realized volatility, 30D momentum, and chart pattern determines which behavioral pattern is most likely.</p>
-    <p>A single event can have elevated probability for multiple patterns. For example, RCKT had moderate probability of both a post-approval spike (which happened briefly in premarket) AND a deep dive (which dominated by market open). The scanner flagged HIGH STN Risk, which correctly predicted the deep dive would overpower the spike.</p>
-    <p style="margin-bottom:0;"><strong>The goal isn't to predict the exact move. The goal is to understand which behaviors are most likely so you can plan your trade accordingly</strong> — when to take profits, when to hold, when to avoid, and how to size your position relative to the risk.</p>
+    <p>A single event can have elevated probability for multiple patterns. For example, RCKT had moderate probability of both a post-approval spike (which happened briefly in premarket) AND a deep dive (which dominated by market open). The scanner flagged HIGH STN Risk, before the drop.</p>
+    <p style="margin-bottom:0;"><strong>The goal isn't to predict the exact move. The goal is to understand which behaviors are most likely and what each has looked like before.</strong> What to do with that is your own decision.</p>
   </div>
 
   <div style="background:rgba(0,212,255,0.04);border:1px solid rgba(0,212,255,0.15);padding:1.25rem;margin:1.5rem 0;">
@@ -194,28 +194,28 @@ footer a:hover{color:var(--accent);}
     <p style="font-family:var(--sans);font-size:0.85rem;color:var(--text);line-height:1.7;margin-bottom:0.75rem;">The scanner now tracks realized volatility (30D and 10D) on every ticker. Combined with STN Risk, this creates a volatility signal that maps directly to behavioral patterns:</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:0.75rem;">
       <div style="padding:0.75rem;background:rgba(255,68,68,0.06);border-left:2px solid var(--red);">
-        <div style="font-family:var(--mono);font-size:0.62rem;color:var(--red);font-weight:700;">HIGH STN + HIGH VOL → Deep Dive</div>
-        <div style="font-family:var(--mono);font-size:0.55rem;color:var(--text);margin-top:0.3rem;line-height:1.5;">Market expects a big move but STN says the direction is likely down. REPL (−63%) and RCKT (−20%) both fit this pattern. The vol was there — the direction was wrong for longs.</div>
+        <div style="font-family:var(--mono);font-size:0.62rem;color:var(--red);font-weight:700;">HIGH STN + HIGH VOL: seen before deep dives</div>
+        <div style="font-family:var(--mono);font-size:0.55rem;color:var(--text);margin-top:0.3rem;line-height:1.5;">The market expected a big move and the STN score was high. REPL (−63%) and RCKT (−20%) both fit this pattern.</div>
       </div>
       <div style="padding:0.75rem;background:rgba(0,255,157,0.04);border-left:2px solid var(--accent2);">
-        <div style="font-family:var(--mono);font-size:0.62rem;color:var(--accent2);font-weight:700;">LOW STN + HIGH VOL → Post-Approval Spike</div>
-        <div style="font-family:var(--mono);font-size:0.55rem;color:var(--text);margin-top:0.3rem;line-height:1.5;">Market expects a big move and STN says the direction is likely up. VNDA (+45%) and DNLI (+8%) fit this pattern. High vol + low STN = the setup for a genuine positive surprise.</div>
+        <div style="font-family:var(--mono);font-size:0.62rem;color:var(--accent2);font-weight:700;">LOW STN + HIGH VOL: seen before spikes</div>
+        <div style="font-family:var(--mono);font-size:0.55rem;color:var(--text);margin-top:0.3rem;line-height:1.5;">The market expected a big move and the STN score was low. VNDA (+45%) and DNLI (+8%) fit this pattern. Two examples do not make a rule.</div>
       </div>
     </div>
     <p style="font-family:var(--sans);font-size:0.85rem;color:var(--text);line-height:1.7;margin-bottom:0.5rem;">Additional live data now on every scanner card: 30D price momentum, chart pattern (COILING/BUILDING/EXTENDED/WEAK), cash runway, dilution intelligence with shelf capacity and raise recency, and insider signals. All from live Polygon market data, updated daily.</p>
-    <p style="font-family:var(--mono);font-size:0.65rem;color:var(--muted);">The naive "always approve" baseline gets 87.5% on approval prediction — the scanner ties it there. The edge is in behavioral pattern identification: 8/8 correct on price direction, 3/3 on approval-day drops caught. <a href="/track-record.html" style="color:var(--accent);">Full benchmark comparison →</a></p>
+    <p style="font-family:var(--mono);font-size:0.65rem;color:var(--muted);">The naive "always approve" baseline gets 87.5% on approval prediction — the scanner ties it there. Direction was recorded as right on 8 of 8 events and on 3 of 3 approval-day drops. These samples are small and the time each call was made is not verified. <a href="/track-record.html" style="color:var(--accent);">Full benchmark comparison →</a></p>
   </div>
 
   <h2>Full Biotech Universe Coverage</h2>
   <p>Submarine Catalyst now tracks PDUFA events across the <strong>entire biotech universe</strong> — small-cap, mid-cap, and large-cap companies. This matters because behavioral patterns differ significantly by market cap tier:</p>
-  <p><strong>Small-cap ($0-$2B):</strong> Highest volatility. Most susceptible to deep dives from dilution. But also the highest spike and buyout wave potential. This is where the asymmetric trades live.</p>
+  <p><strong>Small-cap ($0-$2B):</strong> Highest volatility. Most susceptible to deep dives from dilution. But also the highest spike and buyout wave potential. Outcomes vary most here, in both directions.</p>
   <p><strong>Mid-cap ($2B-$10B):</strong> More institutional coverage means more efficient pricing. Spikes are moderate (+10-25%). Deep dives are less common but still occur on sNDA/label expansion events. Buyout potential is real but at higher premiums.</p>
   <p><strong>Large-cap ($10B+):</strong> Surface-level reactions are the norm. One drug approval rarely moves the needle. These are tracked for completeness and for understanding competitive dynamics that affect smaller companies in the same therapeutic area.</p>
 
   <h2>How to Use This</h2>
-  <p>Before every PDUFA trade, check which behavioral pattern the scanner flags as most likely. Then build your plan around that pattern — not around hope.</p>
-  <p>If the scanner says HIGH STN Risk and the deep dive pattern is elevated, plan to sell into the premarket spike or avoid the trade entirely. If the scanner says LOW STN Risk and the spike pattern is elevated, size accordingly and set your profit target before the event.</p>
-  <p>The traders who consistently make money on PDUFA events are the ones who plan for specific behaviors instead of just betting on direction. This page — and the scanner — exists to make that planning systematic.</p>
+  <p>The patterns describe what has happened before. They help you ask better questions about an event.</p>
+  <p>A HIGH STN score with a deep-dive pattern means that similar past events often fell. A LOW score with a spike pattern means that similar past events often rose. Neither tells you to buy, sell or hold.</p>
+  <p>No pattern on this page is a forecast, and a position can lose everything it is worth.</p>
 
   <div style="text-align:center;margin:3rem 0;">
     <p style="font-family:var(--mono);font-size:0.72rem;color:var(--muted);margin-bottom:1rem;">

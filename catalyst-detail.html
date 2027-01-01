@@ -16,7 +16,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-market.js?v=1"></script>
 <script src="/js/sc-contract.js?v=1"></script>
+<script src="/js/sc-verify.js?v=1"></script>
 <style>
 :root {
   --navy:    #040d1a;
@@ -241,6 +243,7 @@ footer a:hover { color:var(--accent); }
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#050a14">
 <link rel="stylesheet" href="/css/sc-theme.css?v=1">
+<script src="/js/sc-flags.js?v=1" defer></script>
 <script src="/js/sc-ui.js?v=1" defer></script>
 </head>
 <body>
@@ -582,7 +585,7 @@ function formatDrugName(e) {
 
   var isPlaceholder =
     !drug ||
-    /drug name needs update/i.test(drug) ||
+    !C.drugNamed(drug) ||
     /pending verification/i.test(drug) ||
     /^[A-Z]{2,6}\s*[—–-]\s*drug/i.test(drug);
 
@@ -635,11 +638,10 @@ function formatDrugName(e) {
 
 // ─── LIVE INTRADAY PRICE FROM POLYGON SNAPSHOT ───────────────────────────────
 async function fetchLiveSnapshot(ticker) {
-  if (!SC_CONFIG.polygonApiKey) return null;
   try {
-    var url = 'https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/' +
-      encodeURIComponent(ticker) + '?apiKey=' + SC_CONFIG.polygonApiKey;
-    var res = await fetch(url);
+    var url = '/v2/snapshot/locale/us/markets/stocks/tickers/' +
+      encodeURIComponent(ticker);
+    var res = await SC_MARKET.get('polygon', url);
     if (!res.ok) return null;
     var data = await res.json();
     var t = data && data.ticker;
@@ -658,15 +660,14 @@ async function fetchLiveSnapshot(ticker) {
 }
 
 async function fetchLiveBars(ticker) {
-  if (!SC_CONFIG.polygonApiKey) return null;
   try {
     var to = new Date();
     var from = new Date(to.getTime() - 50 * 24 * 60 * 60 * 1000);
     var fmt = function(d) { return d.toISOString().slice(0, 10); };
-    var url = 'https://api.polygon.io/v2/aggs/ticker/' + encodeURIComponent(ticker) +
+    var url = '/v2/aggs/ticker/' + encodeURIComponent(ticker) +
       '/range/1/day/' + fmt(from) + '/' + fmt(to) +
-      '?adjusted=true&sort=asc&limit=50&apiKey=' + SC_CONFIG.polygonApiKey;
-    var res = await fetch(url);
+      '?adjusted=true&sort=asc&limit=50';
+    var res = await SC_MARKET.get('polygon', url);
     if (!res.ok) {
       console.warn('[SC] Polygon bars ' + res.status + ' for ' + ticker);
       return null;
@@ -718,11 +719,10 @@ function applyLiveMetrics(eventData, metrics) {
 }
 
 async function fetchLiveCap(ticker) {
-  if (!SC_CONFIG.polygonApiKey) return null;
   try {
-    const url = 'https://api.polygon.io/v3/reference/tickers/' +
-      encodeURIComponent(ticker) + '?apiKey=' + SC_CONFIG.polygonApiKey;
-    const res = await fetch(url);
+    const url = '/v3/reference/tickers/' +
+      encodeURIComponent(ticker);
+    const res = await SC_MARKET.get('polygon', url);
     if (!res.ok) return null;
     const data = await res.json();
     const cap = data && data.results ? data.results.market_cap : null;
@@ -845,7 +845,9 @@ function shouldRenderCMC(d) {
   var materialHaircut = d.cmc_haircut_pct >= 5;
   var runwayAnomaly = d.runway_trustworthy === false;
 
-  return hasRisk || hasFlags || cmcContext ||
+  var siteClaim = d.cmo_audit_flag === true || !!(d._quality && d._quality.cmo_audit_flag);
+
+  return hasRisk || hasFlags || cmcContext || siteClaim ||
          complexFormulation || materialCmcScore || materialHaircut || runwayAnomaly;
 }
 
@@ -990,7 +992,7 @@ function renderCMC(d) {
   // FDA sets the resubmission class after a resubmission is filed. It was
   // guessed here from formulation and score; that guess is gone.
   var audit = d.cmo_audit_flag;
-  var auditText = audit === true ? '🚨 Form 483 flag stored for the CMO' : audit === false ? 'No 483 flag stored' : C.UNAVAILABLE;
+  var auditText = audit === true ? 'Form 483 at the contract manufacturer, matched to a source' : d._quality && d._quality.cmo_audit_flag ? 'A stored Form 483 claim is withheld until it has a source' : audit === false ? 'No 483 flag stored' : C.UNAVAILABLE;
   var auditColor = audit === true ? 'var(--red)' : audit === false ? 'var(--accent2)' : 'var(--muted)';
 
   var recoveryPanel =
@@ -1453,13 +1455,15 @@ async function generateAISummary(d, netEdgeValue) {
     return;
   }
 
-  var eventData = null;
+  var eventData = null, publicRows = null;
 
   // STEP 1 — the stored row, with the same columns rule as the calendar: a
   // visitor without a subscription requests only the public columns.
   try {
     var sb = getSupabase();
-    var { data: pdufaRows, error: pdufaErr } = await sb
+    var open1 = isPaid ? null : await sb.rpc('sc_public_calendar', { p_ticker: ticker });
+    publicRows = open1 && !open1.error ? open1.data : null;
+    var { data: pdufaRows, error: pdufaErr } = publicRows ? { data: publicRows.events } : await sb
       .from('pdufa_events')
       .select(isPaid ? '*' : 'ticker,drug,indication,date,type')
       .eq('ticker', ticker)
@@ -1502,7 +1506,7 @@ async function generateAISummary(d, netEdgeValue) {
   if (!eventData) {
     try {
       var sb2 = getSupabase();
-      var { data: company } = await sb2.from('biotech_universe')
+      var { data: company } = publicRows ? { data: publicRows.companies[0] } : await sb2.from('biotech_universe')
         .select('ticker, company_name, market_cap_tier')
         .eq('ticker', ticker)
         .single();

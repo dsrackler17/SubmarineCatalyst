@@ -179,9 +179,13 @@ def extraction_candidate(source_text, extracted, evidence, model_version):
                           'confidence_reason': 'Machine-extracted; unreviewed', 'payload': {'quote': quote}})
 
 
-def legacy_candidates(overrides):
-    """The in-page overrides, as unreviewed field corrections with no evidence yet."""
+def legacy_candidates(overrides, leads=None):
+    """The in-page overrides, as unreviewed field corrections. A lead tells the
+    reviewer where to look. It is not evidence, so approval still needs a source."""
+    leads = leads or {}
     for drug, ind in overrides['indication_by_drug_substring'].items():
+        lead = leads.get(drug, {})
         yield dict(kind='field', origin='legacy_override', dedupe_key='legacy|indication|' + drug, parser_version=VERSION,
-                   payload=dict(entity='pdufa_events.drug_contains', entity_key=drug, field='indication', old_value=None, new_value=ind))
+                   payload=dict(entity='pdufa_events.drug_contains', entity_key=drug, field='indication', old_value=None, new_value=ind, **({'lead': lead['result'], 'lead_url': lead['url']} if lead.get('url') else {})),
+                   quoted_text=lead.get('quote'))
 

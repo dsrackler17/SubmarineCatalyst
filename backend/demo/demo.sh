@@ -11,6 +11,8 @@ eval "export $(demo/db.sh start)"
 web=
 trap '[ -z "$web" ] || kill "$web" 2>/dev/null || true; demo/db.sh stop' EXIT
 trap 'exit 0' INT TERM
+# SC_LOCKDOWN=1 also applies the proposed paid-only rules, to test the pages against them.
+[ -z "${SC_LOCKDOWN:-}" ] || psql -qv ON_ERROR_STOP=1 -f proposed/legacy_lockdown.sql
 python3 -m demo.seed ${1:+"$1"}
 node demo/server.mjs "$port" & web=$!
 wait "$web"

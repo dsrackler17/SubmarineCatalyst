@@ -3,11 +3,13 @@ folder, never copied into the repository) and invented regulatory events.
 
   python -m demo.seed /path/to/SC        (from backend/, with PG* set by db.sh)"""
 import csv
+import json
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from sc.intake import candidate, check
 from sc.store import Store
 
 ADMIN = '00000000-0000-4000-8000-000000000004'
@@ -48,6 +50,17 @@ def events():
             admin.sql(f"select set_config('request.jwt.claim.sub','{ADMIN}',false);\nselect public.sc_review_decide({c},'approve','Sample approval');")
 
 
+def intake():
+    """The real GRCE record, through the real queue. The two documents the site owner
+    named are approved by the demo administrator; the other two wait for review."""
+    for r in json.load(open(Path(__file__).parents[1] / 'seed/crl_intake.json', encoding='utf-8'))['records']:
+        check(r)
+        c = worker.call('submit_candidate', candidate(r))
+        if c and r['owner_confirmed']:
+            admin.sql(f"select set_config('request.jwt.claim.sub','{ADMIN}',false);\nselect public.sc_review_decide({c},'approve','Demo approval of an owner-confirmed source');")
+    worker.sql('select sc_lab.queue_existing_records();')
+
+
 if __name__ == '__main__':
     if len(sys.argv) > 1:
         k = sys.argv[1]
@@ -56,3 +69,4 @@ if __name__ == '__main__':
         for c, u in (('FXUSDCAD', 'USD'), ('FXEURCAD', 'EUR'), ('FXJPYCAD', 'JPY')):
             series(k, 'sample_boc', 'fx2.csv', c, 'boc.' + c, 'CAD per ' + u, 'https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/')
     events()
+    intake()

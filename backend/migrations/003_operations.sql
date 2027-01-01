@@ -7,7 +7,7 @@ grant usage on schema sc_lab to sc_worker;
 -- Anything read by a model or a parser from prose. Never shown to subscribers.
 create table sc_lab.candidate(
  id bigint generated always as identity primary key,
- kind text not null check(kind in ('event','field')),
+ kind text not null check(kind in ('event','field','crl','record')),
  origin text not null check(origin in ('llm','parser','legacy_override','subscriber_report','import')),
  dedupe_key text not null unique, payload jsonb not null,
  evidence_id bigint references sc_lab.evidence, quoted_text text,

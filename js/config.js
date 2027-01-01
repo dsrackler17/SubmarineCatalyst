@@ -3,9 +3,6 @@ const SC_CONFIG = {
   supabaseKey:  'sb_publishable_36c12XT90Y3BfDqh5tUSXQ_4BHRpVFU',
   stripePaymentLink: 'https://buy.stripe.com/14A00i2zoaeN0YuaT88IU03',
   stripePortalUrl: 'https://billing.stripe.com/p/login/9B64gy5LA3QpcHc8L08IU00',
-  polygonApiKey: 'GvKphrcYFTwv6DwM2_0OAuxW49K2xyVI',
-  finnhubApiKey: 'd7dcla9r01qggoenrpogd7dcla9r01qggoenrpp0',
-  adminEmails: ['dsrackler@gmail.com'],
   siteName: 'Submarine Catalyst',
   domain: 'submarinecatalyst.com',
 };
@@ -36,35 +33,26 @@ async function scGetSession() {
   } catch (err) { return null; }
 }
 
-// Returns the profile row. Admin emails are auto-treated as paid so admins
-// can never paywall themselves out of their own platform. Selects only
-// `is_paid` — the one column we know exists on the profiles table.
+// The caller's own row. If is_admin cannot be read, is_paid alone still decides,
+// so a paying user never loses access because of the extra column.
+async function scReadProfile(sb, userId) {
+  let r = await sb.from('profiles').select('is_paid, is_admin').eq('id', userId).single();
+  if (r.error) r = await sb.from('profiles').select('is_paid').eq('id', userId).single();
+  return r;
+}
+
 async function scGetProfile(userId) {
   const sb = getSupabase();
   if (!sb || !userId) return null;
 
-  // Admin bypass — current session email vs SC_CONFIG.adminEmails
   try {
-    const session = await scGetSession();
-    const email = session && session.user && session.user.email;
-    if (email && Array.isArray(SC_CONFIG.adminEmails) &&
-        SC_CONFIG.adminEmails.indexOf(email.toLowerCase()) >= 0) {
-      console.log('[SC] Admin bypass active for ' + email);
-      return { is_paid: true, _admin_bypass: true };
-    }
-  } catch (e) {}
-
-  try {
-    const { data, error } = await sb
-      .from('profiles')
-      .select('is_paid')
-      .eq('id', userId)
-      .single();
+    const { data, error } = await scReadProfile(sb, userId);
     if (error) {
       console.warn('[SC] scGetProfile error:', error.message || error);
       return null;
     }
-    return data;
+    // The stored admin mark counts as paid. This only decides what the page draws.
+    return data && data.is_admin === true ? { ...data, is_paid: true } : data;
   } catch (err) {
     console.warn('[SC] scGetProfile threw:', err);
     return null;
@@ -102,25 +90,11 @@ async function scPollSubscription(userId, maxAttempts = 8) {
   const sb = getSupabase();
   if (!sb) return false;
 
-  // Admin bypass — admins are paid by definition
-  try {
-    const session = await scGetSession();
-    const email = session && session.user && session.user.email;
-    if (email && Array.isArray(SC_CONFIG.adminEmails) &&
-        SC_CONFIG.adminEmails.indexOf(email.toLowerCase()) >= 0) {
-      return true;
-    }
-  } catch (e) {}
-
   for (let i = 0; i < maxAttempts; i++) {
     await new Promise(r => setTimeout(r, 2500));
     try {
-      const { data } = await sb
-        .from('profiles')
-        .select('is_paid')
-        .eq('id', userId)
-        .single();
-      if (data?.is_paid) return true;
+      const { data } = await scReadProfile(sb, userId);
+      if (data?.is_paid || data?.is_admin) return true;
     } catch (e) {}
   }
   return false;

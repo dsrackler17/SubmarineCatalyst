@@ -362,6 +362,46 @@ class OpenFDA(Adapter):
         return Page(body, *each(items, build))
 
 
+class OpenFDALetters(Adapter):
+    """Complete response letters published by the FDA. Not every letter is published,
+    so a missing letter never means that no letter was sent."""
+    name, host, kind, budget = 'openfda_crl', 'api.fda.gov', 'record', 20
+    licence = OpenFDA.licence
+    URL = 'https://api.fda.gov/transparency/crl.json'
+
+    def pages(self, client, checkpoint=None, since=None):
+        params = {'limit': 100}
+        if os.getenv('OPENFDA_API_KEY'):
+            params['api_key'] = os.environ['OPENFDA_API_KEY']
+        while params:
+            body, head = client.get(self.URL, params)
+            yield self.parse(body, since)
+            m = re.search(r'<([^>]+)>;\s*rel="next"', head.get('link', ''))
+            q = parse_qs(urlsplit(m.group(1)).query) if m else {}
+            params = {**params, 'search_after': q['search_after'][0]} if 'search_after' in q else None
+
+    def parse(self, body, since=None):
+        j = load(body)
+        updated = need(j, 'meta', 'last_updated')
+
+        def build(x):
+            if not x.get('letter_type'):  # also tentative approvals and rescinded letters
+                raise ValueError('letter type')
+            day = datetime.strptime(x['letter_date'], '%m/%d/%Y').date().isoformat()
+            if since and day < since:
+                return None
+            f, text = x['file_name'], x.get('text') or ''
+            if not re.fullmatch(r'[\w ,.()-]+\.pdf', f):
+                raise ValueError('file name')
+            # The full text stays in the private raw file. Names of staff are not kept.
+            return self.record('letter|' + f, self.URL + '?search=file_name:%22' + f.replace(' ', '%20') + '%22', {
+                'file': f, 'type': x['letter_type'], 'applications': x['application_number'], 'company': x['company_name'], 'letter_date': day, 'status': x.get('approval_status'),
+                'names_form_483': bool(re.search(r'form\s+(fda\s+)?483', text, re.I)),
+                'sections': [s for s in ('PRODUCT QUALITY', 'NONCLINICAL', 'FACILITY INSPECTIONS', 'CLINICAL', 'STATISTICAL', 'HUMAN FACTORS') if re.search(rf'^\s*{s}\b', text, re.M)]},
+                locator='letter dated ' + day, confidence_reason=f'FDA letter, text read by OCR; posted no later than {updated}')
+        return Page(body, *each(need(j, 'results'), build))
+
+
 class CFTC(Adapter):
     name, host = 'cftc_disaggregated', 'publicreporting.cftc.gov'
     licence = dict(terms='https://www.cftc.gov/WebPolicy/index.htm', status='US government data; no view uses it yet', notice='Source: CFTC Commitments of Traders.')
@@ -401,4 +441,4 @@ class CFTC(Adapter):
 
 
 def registry(ciks=(), ncts=(), sponsors=(), applications=()):
-    return {a.name: a for a in (BankOfCanada(), EIA(), FRED(), SEC(ciks), ClinicalTrials(ncts, sponsors), OpenFDA(applications), CFTC())}
+    return {a.name: a for a in (BankOfCanada(), EIA(), FRED(), SEC(ciks), ClinicalTrials(ncts, sponsors), OpenFDA(applications), OpenFDALetters(), CFTC())}

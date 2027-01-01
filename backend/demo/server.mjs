@@ -7,6 +7,8 @@ import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeHandler } from '../functions/market-data/handler.mjs';
+import { fakeProvider } from './market.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), PORT = Number(process.argv[2] || 8787), SELF = `http://127.0.0.1:${PORT}`;
 if (!(process.env.PGHOST || '').startsWith('/')) { console.error('Set PG* from backend/demo/db.sh start. Only a local socket is accepted.'); process.exit(2); }
@@ -19,8 +21,8 @@ const lit = v => v === null || v === undefined ? 'null' : typeof v === 'number' 
 const ident = s => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier'); return `"${s}"`; };
 
 // Every query runs as the same role and user the real API would use.
-function psql(sql, user) {
-  const pre = `set role ${user ? 'authenticated' : 'anon'};\nselect set_config('request.jwt.claim.sub',${lit(user || '')},false) \\gset x\n\\set VERBOSITY verbose\n`;
+function psql(sql, user, service) {
+  const pre = `set role ${service ? 'sc_owner' : user ? 'authenticated' : 'anon'};\nselect set_config('request.jwt.claim.sub',${lit(user || '')},false) \\gset x\n\\set VERBOSITY verbose\n`;
   return new Promise((ok, bad) => {
     const p = execFile('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { maxBuffer: 64e6 }, (e, out, err) => {
       if (!e) return ok(out.trim());
@@ -35,6 +37,12 @@ function toSql(q) {
   const where = q.filters.map(([c, op, v]) => OPS[op] ? `${ident(c)} ${OPS[op]} ${lit(v)}` : op === 'in' ? (v.length ? `${ident(c)} in (${v.map(lit)})` : 'false') : op === 'is' ? `${ident(c)} is ${v === null ? 'null' : Boolean(v)}` : op === 'not.is' ? `${ident(c)} is not null` : (() => { throw new Error('unsupported filter'); })());
   return `select coalesce(json_agg(t),'[]') from (select ${cols} from public.${ident(q.table)}${where.length ? ' where ' + where.join(' and ') : ''}${q.order.length ? ' order by ' + q.order.map(([c, a]) => ident(c) + (a ? ' asc' : ' desc')) : ''}${q.limit ? ' limit ' + Number(q.limit) : ''}) t;`;
 }
+// The real market-data function, with the database and the providers replaced.
+const market = makeHandler({ SUPABASE_URL: SELF, SUPABASE_ANON_KEY: 'demo', POLYGON_API_KEY: 'demo-polygon', FINNHUB_API_KEY: 'demo-finnhub', SITE_ORIGINS: SELF }, async (url, o) => {
+  if (!url.startsWith(SELF)) return fakeProvider(url);
+  const user = userOf({ headers: { authorization: o.headers.Authorization } });
+  return new Response(user ? await psql('select to_json(public.sc_my_access());', user) : '"anonymous"');
+});
 const body = req => new Promise(r => { let s = ''; req.on('data', d => s += d); req.on('end', () => r(s ? JSON.parse(s) : {})); });
 const userOf = req => { const m = /^Bearer demo-([1-4])$/.exec(req.headers.authorization || ''); return m ? id(m[1]) : null; };
 
@@ -59,7 +67,7 @@ async function api(req, url) {
   if (url.pathname === '/functions/v1/get-scanner-data') {
     if (!user) return [401, { error: 'Unauthorized' }];
     const paid = ['1', '4'].includes(user.at(-1)), t = url.searchParams.get('ticker');
-    let rows = JSON.parse(await psql(`select coalesce(json_agg(t),'[]') from (select * from public.pdufa_events ${t ? 'where ticker=' + lit(t.toUpperCase()) : ''} order by id) t;`, user));
+    let rows = JSON.parse(await psql(`select coalesce(json_agg(t),'[]') from (select * from public.pdufa_events ${t ? 'where ticker=' + lit(t.toUpperCase()) : ''} order by id) t;`, user, true)); // the real function uses the service role
     if (!paid) rows = rows.map(({ ticker, drug, indication, type, date }) => ({ ticker, drug, indication, type, date }));
     return [200, t ? { event: rows[0] || null, isPaid: paid } : { events: rows, isPaid: paid }];
   }
@@ -73,7 +81,7 @@ async function file(url) {
   try { if (!(await stat(full)).isFile()) return null; } catch { return null; }
   let data = await readFile(full);
   if (p === '/js/config.js') data = String(data).replace(/supabaseUrl:\s*'[^']*'/, `supabaseUrl: '${SELF}'`).replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: 'demo'").replace(/stripePaymentLink:\s*'[^']*'/, `stripePaymentLink: '${SELF}/__demo/stripe'`)
-    .replace(/stripePortalUrl:\s*'[^']*'/, `stripePortalUrl: '${SELF}/__demo/stripe?portal=1'`).replace(/(polygonApiKey|finnhubApiKey):\s*'[^']*'/g, "$1: ''").replace(/adminEmails:\s*\[[^\]]*\]/, "adminEmails: ['admin@example.test']");
+    .replace(/stripePortalUrl:\s*'[^']*'/, `stripePortalUrl: '${SELF}/__demo/stripe?portal=1'`);
   if (p === '/js/sc-flags.js' && process.env.SC_FLAGS !== 'off') data = String(data).replaceAll(': false', ': true');
   if (p.endsWith('.html')) data = String(data).replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/[^"']+/g, '/__demo/supabase.js').replace(/<script[^>]*googletagmanager[^>]*><\/script>/g, '');
   return [data, TYPES[p.split('.').pop()] || 'application/octet-stream'];
@@ -83,6 +91,7 @@ http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/__demo/supabase.js') return send(200, TYPES.js, await readFile(path.join(HERE, 'supabase-stub.js')));
     if (url.pathname === '/__demo/stripe') return send(200, TYPES.html, '<!DOCTYPE html><title>Test checkout</title><h1>Test checkout</h1><p>Local stand-in. No payment is possible here.</p>');
+    if (url.pathname === '/functions/v1/market-data') { const r = await market(new Request(url, { method: req.method, headers: req.headers })); res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer())); }
     if (url.pathname.startsWith('/__demo/') || url.pathname.startsWith('/functions/')) { const [code, out] = await api(req, url); return send(code, 'application/json', JSON.stringify(out)); }
     const f = await file(url); if (f) return send(200, f[1], f[0]);
     send(404, TYPES.html, await readFile(path.join(ROOT, '404.html')));

@@ -1,0 +1,109 @@
+{
+ "about": [
+  "CRL records for the review queue. Loading this file publishes nothing: an administrator approves each record in the review screen.",
+  "GRCE was typed into crl-recovery.html with no source. It now enters here. The dates in published_at are the press release dates, set to the end of the day in New York because no time was checked.",
+  "The SEC refuses automated clients without a contact address, so the exhibits were read through a page reader and no raw file hash is stored."
+ ],
+ "records": [
+  {
+   "kind": "crl",
+   "dedupe_key": "crl|grce|2026-04-23|announcement",
+   "quoted_text": "product manufacturing deficiencies at our contract manufacturing organization",
+   "payload": {
+    "crl_key": "crl|grce|gtx-104|2026-04-23",
+    "ticker": "GRCE",
+    "company_name": "Grace Therapeutics",
+    "drug": "GTx-104 (nimodipine, intravenous)",
+    "indication": "Aneurysmal subarachnoid hemorrhage (aSAH)",
+    "crl_date": "2026-04-23",
+    "deficiencies": [
+     "cmc",
+     "nonclinical"
+    ],
+    "clinical_data_requested": false,
+    "summary": "The CRL cites packaging leachables data, nonclinical toxicology risk assessments, and manufacturing deficiencies at the contract manufacturer. The FDA did not request additional clinical data.",
+    "note": "CRL announced.",
+    "fda_meeting": "none_disclosed"
+   },
+   "evidence": {
+    "source": "sec_exhibit",
+    "key": "000114036126016324/ex99-1",
+    "url": "https://www.sec.gov/Archives/edgar/data/1444192/000114036126016324/ef20070593_ex99-1.htm",
+    "locator": "Exhibit 99.1, headline and first section",
+    "published_at": "2026-04-24T03:59:59Z",
+    "confidence_reason": "Company press release filed with the SEC"
+   },
+   "owner_confirmed": "Facts and source given by the site owner; quotes matched to the exhibit on 2027-01-01."
+  },
+  {
+   "kind": "crl",
+   "dedupe_key": "crl|grce|2026-07-28|type-a-minutes",
+   "quoted_text": "FDA Did Not Identify Any Clinical Safety or Efficacy Deficiencies and Did Not Request Additional Clinical Data",
+   "payload": {
+    "crl_key": "crl|grce|gtx-104|2026-04-23",
+    "fda_meeting": "held",
+    "summary": "Type A meeting held; its date is not stated. The minutes identify no clinical safety or efficacy deficiencies and no request for clinical data. The contract manufacturer must return to compliance, confirmed by an FDA reinspection. The FDA also asked for more leachables data time points and excipient toxicology risk assessments. The company is adding a second, US manufacturing site.",
+    "note": "Type A meeting minutes received."
+   },
+   "evidence": {
+    "source": "sec_exhibit",
+    "key": "000114036126029837/ex99-1",
+    "url": "https://www.sec.gov/Archives/edgar/data/1444192/000114036126029837/ef20078866_ex99-1.htm",
+    "locator": "Exhibit 99.1, headline and Type A meeting section",
+    "published_at": "2026-07-29T03:59:59Z",
+    "confidence_reason": "Company press release filed with the SEC"
+   },
+   "owner_confirmed": "Source given by the site owner; quotes matched to the exhibit on 2027-01-01."
+  },
+  {
+   "kind": "crl",
+   "dedupe_key": "crl|grce|2026-11-12|q2-update",
+   "quoted_text": "will be sufficient to sustain planned operations, including the activities to address the items cited in the CRL, through the end of calendar 2028",
+   "payload": {
+    "crl_key": "crl|grce|gtx-104|2026-04-23",
+    "runway_through": "2028-12-31",
+    "summary": "No resubmission date. The current manufacturer has sent the FDA a corrective action plan, and reinspection timing depends on its readiness and the FDA. Transfer to a second, US manufacturer and the required nonclinical studies have started. The company expects its cash to last through the end of 2028.",
+    "note": "Company update: work under way, no resubmission date."
+   },
+   "evidence": {
+    "source": "sec_exhibit",
+    "key": "000114036126043308/ex99-1",
+    "url": "https://www.sec.gov/Archives/edgar/data/0001444192/000114036126043308/ef20085030_ex99-1.htm",
+    "locator": "Exhibit 99.1, business update and liquidity sections",
+    "published_at": "2026-11-13T04:59:59Z",
+    "confidence_reason": "Company press release filed with the SEC"
+   },
+   "owner_confirmed": null
+  },
+  {
+   "kind": "crl",
+   "dedupe_key": "crl|grce|2026-04-23|fda-letter",
+   "quoted_text": "Your complete response should include the date(s) of the facility's response(s) to the FDA Form 483.",
+   "payload": {
+    "crl_key": "crl|grce|gtx-104|2026-04-23",
+    "form_483": true,
+    "note": "FDA letter published (NDA 220304). It refers to a Form 483 at a facility in the application. The facility name and inspection date are redacted or absent."
+   },
+   "evidence": {
+    "source": "openfda_crl",
+    "key": "CRL_NDA220304_20260423",
+    "url": "https://download.open.fda.gov/crl/CRL_NDA220304_20260423_Redacted.pdf",
+    "locator": "Page 3, Facility Inspections, item 4",
+    "published_at": "2026-12-18T23:59:59Z",
+    "confidence_reason": "FDA letter; posted no later than the openFDA data update of 2026-12-18"
+   },
+   "owner_confirmed": null
+  }
+ ],
+ "quarantined": [
+  {
+   "claim": "GRCE: Form 483 issued at the contract manufacturer within the last 18 months",
+   "was_in": [
+    "crl-recovery.html",
+    "backend/seed/legacy_overrides.json"
+   ],
+   "decision": "removed, replaced by a narrower sourced claim",
+   "reason": "The company exhibits do not mention a Form 483. The FDA letter does, without a date, so the 18-month part has no support."
+  }
+ ]
+}

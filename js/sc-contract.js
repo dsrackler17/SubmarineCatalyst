@@ -126,12 +126,30 @@ function daysUntil(day, today) {
 }
 
 // Attach typed values to a copy of the row. Unknown extra columns pass through.
+// Scraped page text and placeholders are not drug names. Same rule as
+// sc_lab.drug_named in 005_verification.sql and intake.drug_named.
+var NOT_A_DRUG = /needs update|pending resolution|name pending|drug pending|drug not identified|exhibit [0-9]|\.html?\b|pdufa date|^(drug|placeholder|tbd|unknown|pending|null|newsroom|contact us|investors?|press releases?|news releases?|forward-looking statements?)$|^ex-[0-9]|^§/i;
+function drugNamed(s) { s = text(s); return !!s && !NOT_A_DRUG.test(s.trim()); }
+
+// Same text as sc_lab.record_key in 005_verification.sql. It is built from the
+// claims, so a changed row no longer matches its earlier source check.
+function recordKey(row) {
+  var first = function (ks) { for (var i = 0; i < ks.length; i++) if (row[ks[i]] !== null && row[ks[i]] !== undefined) return String(row[ks[i]]); return ''; };
+  return [first(['ticker']), first(['drug', 'drug_name', 'event_description', 'title']), first(['indication']), first(['date', 'event_date', 'crl_date'])]
+    .map(function (s) { return s.trim().replace(/\s+/g, ' '); }).join('|').toLowerCase();
+}
+
 function event(row, source) {
   var out = Object.assign({}, row), scale = SCALE[source], quality = {};
   NUMERIC.forEach(function (k) { out[k] = number(row[k]); });
   BOOLEAN.forEach(function (k) { out[k] = bool(row[k]); });
   CATEGORY.forEach(function (k) { out[k] = category(row[k]); });
   LISTS.forEach(function (k) { out[k] = Array.isArray(row[k]) ? row[k].slice() : []; });
+  // The same claim can also sit in a list of flags.
+  LISTS.forEach(function (k) {
+    var keep = out[k].filter(function (x) { return !/\b483\b/.test(String(x)); });
+    if (keep.length < out[k].length) { out[k] = keep; quality[k] = 'unverified_claim'; }
+  });
   PROBABILITY.forEach(function (k) {
     var p = probability(row[k], scale);
     out[k] = p.percent;
@@ -146,9 +164,18 @@ function event(row, source) {
     out.innovation_score = null; quality.innovation_score = 'scale_unresolved';
   }
   if (out.partnership_detected === null) out.partnership_detected = out.has_partnership;
+  // A Form 483 is a claim about a named facility. It is withheld until a reviewer
+  // has matched it to a source (js/sc-verify.js puts it back).
+  if (out.cmo_audit_flag === true) { out.cmo_audit_flag = null; quality.cmo_audit_flag = 'unverified_claim'; }
+  if (text(row.cmo_audit_status) && !/^(clean|none|null)$/i.test(row.cmo_audit_status)) { out.cmo_audit_status = null; quality.cmo_audit_status = 'unverified_claim'; }
+  out._entity = row._entity || (source === 'pdufa_events' || source === 'scanner_api' ? 'pdufa_events' : null);
+  out._record_key = out._entity && row.type !== 'COMPANY' ? recordKey(row) : null;
   out.ticker = text(row.ticker) || '';
   out.drug = text(row.drug) || '';
   out.indication = category(row.indication);
+  if (out.drug && !drugNamed(out.drug)) { // an indication without a drug cannot be checked either
+    out.drug = 'Drug not identified'; out.indication = null; quality.drug = 'not_identified';
+  }
   out.type = text(row.type) || text(row.event_type);
   out.model_version = text(row.model_version) || text(row.score_version);
   // Only a stored calibration statement may call this a probability estimate.
@@ -172,6 +199,15 @@ function yesNo(x, yes, no) { return x === true ? (yes || 'Yes') : x === false ? 
 function label(x) { return has(x) && x !== '' ? String(x) : UNAVAILABLE; }
 function esc(s) {
   return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// A copy of a row that is safe to join into page markup.
+function escRow(row) {
+  var out = {};
+  Object.keys(row).forEach(function (k) {
+    var v = row[k];
+    out[k] = typeof v === 'string' ? esc(v) : Array.isArray(v) ? v.map(function (x) { return typeof x === 'string' ? esc(x) : x; }) : v;
+  });
+  return out;
 }
 function money(x) {
   if (!has(x) || x < 0) return UNAVAILABLE;
@@ -228,7 +264,7 @@ function provenance(row, decisionKey) {
 return { VERSION: VERSION, UNAVAILABLE: UNAVAILABLE, SCALE: SCALE,
   FIELDS: { probability: PROBABILITY, numeric: NUMERIC, boolean: BOOLEAN, category: CATEGORY, list: LISTS },
   number: number, bool: bool, category: category, text: text, probability: probability, when: when,
-  validDay: validDay, daysUntil: daysUntil, countdown: countdown, within: within, event: event, has: has,
-  fmt: fmt, pct: pct, outOf100: outOf100, signedPct: signedPct, yesNo: yesNo, label: label, money: money, esc: esc,
+  validDay: validDay, daysUntil: daysUntil, countdown: countdown, within: within, event: event, recordKey: recordKey, drugNamed: drugNamed, has: has,
+  fmt: fmt, pct: pct, outOf100: outOf100, signedPct: signedPct, yesNo: yesNo, label: label, money: money, esc: esc, escRow: escRow,
   pick: pick, stnTier: stnTier, compare: compare, by: by, mean: mean, provenance: provenance };
 });

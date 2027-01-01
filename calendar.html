@@ -24,7 +24,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
 <script src="/js/config.js"></script>
+<script src="/js/sc-market.js?v=1"></script>
 <script src="/js/sc-contract.js?v=1"></script>
+<script src="/js/sc-verify.js?v=1"></script>
 <style>
 :root{--navy:#040d1a;--deep:#07152b;--surface:#0b1f3a;--panel:#0f2647;--border:#1a3a5c;--accent:#00d4ff;--accent2:#00ff9d;--amber:#f5a623;--red:#ff4444;--text:#c8dff0;--muted:#5a7a99;--white:#eaf4ff;--mono:'Space Mono',monospace;--serif:'DM Serif Display',serif;--sans:'DM Sans',sans-serif;}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -227,8 +229,6 @@ var currentTab = 'all';
 var isPaid = false;
 
 // ── POLYGON.IO LIVE MARKET DATA ───────────────────────────────────────────────
-var POLY_KEY = (typeof SC_CONFIG !== 'undefined' && SC_CONFIG.polygonApiKey) || 'GvKphrcYFTwv6DwM2_0OAuxW49K2xyVI';
-var POLY_BASE = 'https://api.polygon.io';
 var polyCache = {};        // ticker → { bars, metrics, cap, ts }
 var polyCacheTTL = 900000; // 15 min
 var polyDelay = 12500;     // ms between requests — safe for free tier (5/min)
@@ -258,9 +258,9 @@ async function polyBulkSnapshot(tickers) {
   var result = {};
   for (var i = 0; i < tickers.length; i += 250) {
     var chunk = tickers.slice(i, i + 250);
-    var url = POLY_BASE + '/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',') + '&apiKey=' + POLY_KEY;
+    var url = '/v2/snapshot/locale/us/markets/stocks/tickers?tickers=' + chunk.join(',');
     try {
-      var res = await fetch(url);
+      var res = await SC_MARKET.get('polygon', url);
       if (!res.ok) { console.warn('[Polygon] Bulk snapshot HTTP ' + res.status); continue; }
       var data = await res.json();
       var rows = (data && (data.tickers || data.results)) || [];
@@ -298,9 +298,9 @@ async function polyFetchOne(ticker) {
   var now = new Date();
   var to = now.toISOString().split('T')[0];
   var from = new Date(now.getTime() - 40 * 86400000).toISOString().split('T')[0];
-  var url = POLY_BASE + '/v2/aggs/ticker/' + encodeURIComponent(ticker) + '/range/1/day/' + from + '/' + to + '?adjusted=true&sort=asc&limit=50&apiKey=' + POLY_KEY;
+  var url = '/v2/aggs/ticker/' + encodeURIComponent(ticker) + '/range/1/day/' + from + '/' + to + '?adjusted=true&sort=asc&limit=50';
   try {
-    var res = await fetch(url);
+    var res = await SC_MARKET.get('polygon', url);
     if (res.status === 429) {
       console.warn('[Polygon] 429 rate-limited on ' + ticker + '. Backing off.');
       return { status: 429 };
@@ -327,9 +327,9 @@ async function polyFetchOne(ticker) {
 }
 
 async function polyFetchCap(ticker) {
-  var url = POLY_BASE + '/v3/reference/tickers/' + encodeURIComponent(ticker) + '?apiKey=' + POLY_KEY;
+  var url = '/v3/reference/tickers/' + encodeURIComponent(ticker);
   try {
-    var res = await fetch(url);
+    var res = await SC_MARKET.get('polygon', url);
     if (!res.ok) return null;
     var data = await res.json();
     var cap = data && data.results ? data.results.market_cap : null;
@@ -431,8 +431,8 @@ async function enrichWithPolygon() {
   var testCap = testPair[1];
 
   if (test.status === 403) {
-    setStatus('✗ Polygon API key invalid', 'var(--red)');
-    console.error('[Polygon] API key rejected. Check your key at https://polygon.io/dashboard/keys');
+    setStatus('✗ Live prices unavailable', 'var(--red)');
+    console.error('[Polygon] Market data refused this account.');
     return;
   }
   if (test.status === 0) {
@@ -807,11 +807,12 @@ function renderTable() {
       // sits at the end of the catalyst string, adjacent to the next column
       // for maximum visual weight on scan.
       if (e.cmo_audit_flag === true) {
-        catalyst += ' <span style="font-size:0.52rem;font-weight:700;padding:0.1rem 0.35rem;background:rgba(255,68,68,0.12);color:var(--red);border:1px solid rgba(255,68,68,0.6);letter-spacing:0.06em;margin-left:0.15rem;" title="FDA Form 483 issued at manufacturing site within last 18 months — elevated CMC CRL risk">483 FLAG</span>';
+        catalyst += ' <span style="font-size:0.52rem;font-weight:700;padding:0.1rem 0.35rem;background:rgba(255,68,68,0.12);color:var(--red);border:1px solid rgba(255,68,68,0.6);letter-spacing:0.06em;margin-left:0.15rem;" title="FDA Form 483 at the manufacturing site, matched to a source">483 FLAG</span>';
       }
     } else {
       catalyst = esc((e.drug || e.notes || 'Catalyst Event').substring(0, 50));
     }
+    catalyst += ' ' + SC_VERIFY.badge(e);
 
     var capColor = {'LARGE':'var(--amber)','MID':'var(--accent)','SMALL':'var(--accent2)'}[e.market_cap_tier] || 'var(--muted)';
     var capLabel = {'LARGE':'LRG','MID':'MID','SMALL':'SM'}[e.market_cap_tier] || 'Unavailable';
@@ -964,6 +965,7 @@ function scMakeEvent(opts) {
   e.notes = opts.notes || opts.drug || '';
   e.company_name = opts.company_name || opts.ticker;
   e._source = opts._source || 'catalyst';
+  e._record_key = null; // not a stored record
   return e;
 }
 
@@ -987,8 +989,7 @@ async function loadFinnhubEarnings(universe) {
   var cached = scCacheGet('earnings', SC_CACHE_TTL_6H);
   if (cached) { console.log('[earnings] cache hit: ' + cached.length); return cached; }
 
-  var FINNHUB_KEY = (typeof SC_CONFIG !== 'undefined' && SC_CONFIG.finnhubApiKey) || 'd4538q1r01qsugt8erd0d4538q1r01qsugt8erdg';
-  if (!universe || universe.length === 0) return [];
+  if (!isPaid || !universe || universe.length === 0) return [];
 
   var uniMap = {};
   universe.forEach(function (u) { uniMap[u.ticker] = u; });
@@ -1003,9 +1004,9 @@ async function loadFinnhubEarnings(universe) {
 
   var all = [];
   for (var i = 0; i < chunks.length; i++) {
-    var url = 'https://finnhub.io/api/v1/calendar/earnings?from=' + chunks[i].from + '&to=' + chunks[i].to + '&token=' + FINNHUB_KEY;
+    var url = '/api/v1/calendar/earnings?from=' + chunks[i].from + '&to=' + chunks[i].to;
     try {
-      var res = await fetch(url);
+      var res = await SC_MARKET.get('finnhub', url);
       if (!res.ok) { console.warn('[earnings] Finnhub HTTP ' + res.status); continue; }
       var data = await res.json();
       (data.earningsCalendar || []).forEach(function (e) { all.push(e); });
@@ -1295,12 +1296,22 @@ async function loadFederalRegisterAdcom(drugMap) {
     }
   }
 
+  // Without a subscription, one server call returns names and dates only. Older
+  // databases do not have it; then the same columns are requested directly.
+  var pub = null, todayIso = new Date().toISOString().split('T')[0];
+  if (!isPaid) {
+    var pubRes = await sb.rpc('sc_public_calendar', {});
+    if (!pubRes.error && pubRes.data) pub = pubRes.data;
+  }
+  var byDay = function(k) { return function(a, b) { return String(a[k]).localeCompare(String(b[k])); }; };
+  var fromToday = function(k) { return function(r) { return r[k] && (String(r[k]) >= todayIso || !/^\d{4}-\d\d-\d\d/.test(r[k])); }; };
+
   if (ALL_EVENTS.length === 0) {
     // Visitors without a subscription request only the public calendar columns.
     // Hiding subscriber fields after download is not access control.
     var PUBLIC_COLS = 'ticker, drug, indication, type, date, company_name, market_cap_tier, event_type';
     var PAID_COLS = PUBLIC_COLS + ', grade, poa, score, flags, notes, sell_news_risk, dilution_risk, net_edge_score, atm_active, shelf_active, partnership_detected, estimated_market_cap, tam_ratio, formulation_class, cmc_score, clinical_poa, operational_poa, cmc_haircut_pct, runway_trustworthy, rsi_14d, price_change_30d, price_change_90d, volume_climax_flag, analyst_target_avg, analyst_target_proximity_pct, analyst_recommendation_mean, pdufa_is_friday_pm, is_nce, is_505b2, first_time_approver, cmo_audit_flag, stn_score, move_score, stn_flags, move_flags, runway_months, revenue_m, innovation_score, is_first_in_class, tam_expansion_pct';
-    var { data: pdufaEvents } = await sb.from('pdufa_events')
+    var { data: pdufaEvents } = pub ? { data: pub.events.filter(fromToday('date')).sort(byDay('date')) } : await sb.from('pdufa_events')
       .select(isPaid ? PAID_COLS : PUBLIC_COLS)
       .gte('date', new Date().toISOString().split('T')[0])
       .order('date', { ascending: true });
@@ -1316,7 +1327,7 @@ async function loadFederalRegisterAdcom(drugMap) {
   }
 
   try {
-    var { data: catEvents2 } = await sb.from('catalyst_events')
+    var { data: catEvents2 } = pub ? { data: pub.catalysts.filter(fromToday('event_date')).sort(byDay('event_date')) } : await sb.from('catalyst_events')
       .select('ticker, company_name, event_type, event_date, event_description, source, relevance_score, behavioral_pattern, flags, market_cap_tier')
       .gte('event_date', new Date().toISOString().split('T')[0])
       .order('event_date', { ascending: true });
@@ -1332,7 +1343,7 @@ async function loadFederalRegisterAdcom(drugMap) {
       }).map(function(row) {
         var entry = SC_CONTRACT.event(Object.assign({}, row, {
           drug: row.event_description, notes: row.event_description || '',
-          type: (row.event_type || 'OTHER').toUpperCase(), date: row.event_date
+          type: (row.event_type || 'OTHER').toUpperCase(), date: row.event_date, _entity: 'catalyst_events'
         }), 'scanner_api');
         entry._source = 'catalyst';
         entry._tags = classifyEvent(entry);
@@ -1344,7 +1355,7 @@ async function loadFederalRegisterAdcom(drugMap) {
   } catch (err) { console.warn('Catalyst events load failed:', err); }
 
   try {
-    var { data: universe } = await sb.from('biotech_universe')
+    var { data: universe } = pub ? { data: pub.companies.filter(function(c) { return c.active === true; }) } : await sb.from('biotech_universe')
       .select('ticker, company_name, market_cap_tier, sic_description, exchange, estimated_market_cap, tam_ratio')
       .eq('active', true);
 
@@ -1368,11 +1379,12 @@ async function loadFederalRegisterAdcom(drugMap) {
 
   updateCounts();
   renderTable();
+  if (isPaid) SC_VERIFY.load().then(function(ok) { if (ok) { SC_VERIFY.apply(ALL_EVENTS); renderTable(); } });
 
   // ── CLIENT-SIDE CATALYST INGESTION ──────────────────────────────────────
   var drugMap = new Map();
   try {
-    var { data: drugAssets } = await sb.from('drug_assets').select('drug_name, brand_name, parent_ticker');
+    var { data: drugAssets } = pub ? { data: pub.drugs } : await sb.from('drug_assets').select('drug_name, brand_name, parent_ticker');
     (drugAssets || []).forEach(function (d) {
       if (d.drug_name && d.parent_ticker) drugMap.set(d.drug_name.toLowerCase(), d.parent_ticker);
       if (d.brand_name && d.parent_ticker) drugMap.set(d.brand_name.toLowerCase(), d.parent_ticker);

@@ -231,11 +231,7 @@
    "cap_tier": "SMALL"
   }
  },
- "cmc_by_ticker": {
-  "GRCE": {
-   "cmo_audit_flag": true
-  }
- },
+ "cmc_by_ticker": {},
  "innovation_cap_by_drug": {
   "leqembi": {
    "cap": 55
@@ -355,5 +351,8 @@
  },
  "prompt_asserted_facts": {
   "MGNX|2026-04-29": "catalyst-detail.html told the AI prompt these were 'VERIFIED PUBLIC FACTS' (TZIELD paediatric expansion, trial figures, milestone amounts) with no source recorded. Removed from the prompt; needs evidence and review before reuse. Original text: git show 8e6c6b2:catalyst-detail.html"
+ },
+ "withdrawn": {
+  "GRCE cmo_audit_flag": "No source was recorded. Replaced by the sourced record in crl_intake.json."
  }
 }

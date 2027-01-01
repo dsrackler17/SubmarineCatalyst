@@ -2,7 +2,7 @@
 
 ## Flags
 
-`js/sc-flags.js`: `macro`, `changes`, `review`. All are off. A flag hides a page; the database checks the subscription.
+`js/sc-flags.js`: `macro`, `changes`, `review`, `verification`. All are off. A flag hides a page; the database checks the subscription.
 Sources are on when their keys are set. Licensed feeds also need a signed licence record (`sc/feeds.py`).
 
 ## Licences
@@ -34,6 +34,7 @@ Not deployed. Use any server-side scheduler. Times are US Eastern.
 | `sec_edgar` | Hourly, 06:00 to 22:00 | about 2 to 4 per issuer, up to 200 a run; resumes where it stopped |
 | `clinicaltrials` | Daily 05:20 | 1 per 100 studies |
 | `openfda_drugsfda` | Daily 05:40 | 1 per 40 applications |
+| `openfda_crl` | Daily 05:50 | 5 |
 | `cftc_disaggregated` | Fri 16:10 and Mon 16:10 | 1 |
 
 Weekly petroleum data normally arrives Wednesday 10:30. A holiday on Monday to Wednesday moves it to Thursday 11:00.
@@ -52,33 +53,39 @@ last success, rejected rows and next retry. Changed formats are quarantined, not
 | `EIA_API_KEY`, `FRED_API_KEY`, `SEC_USER_AGENT` | Each enables one source |
 | `OPENFDA_API_KEY` | Optional, higher limits |
 | `SC_FEED_DIR` | Licence records for gated feeds |
+| `POLYGON_API_KEY`, `FINNHUB_API_KEY`, `SITE_ORIGINS` | Secrets of the `market-data` function. `SITE_ORIGINS` is the site address, for example `https://submarinecatalyst.com`. |
 
 Secrets belong in the scheduler's secret store. None goes in the repository, in page scripts or in a log.
 
 ## Providers and cost
 
-The seven public sources have no fee. Costs are a small worker, raw file storage (one trial record was 0.2 MB;
+The eight public sources have no fee. Costs are a small worker, raw file storage (one trial record was 0.2 MB;
 identical files are stored once), and database space. Consensus, futures, delisted-equity and news data need quotes; no price is assumed here.
 
 ## Roll out
 
 Do each step on a Supabase branch database first.
 
-1. Replace the Polygon and Finnhub keys.
-2. Run `sql/compat_check.sql`. Stop if a column is missing or section 7 lists anything.
-3. Back up. Apply 001 to 004. Create a login in `sc_worker`.
-4. Keep `sc_lab` out of the API's exposed schemas.
-5. Test signed-out, unpaid, expired, paid and admin accounts.
-6. Dry-run each job, then run it. Repeat it and confirm 0 new rows.
-7. Deploy the site with all flags off. Check old pages, sign-in and a Stripe test-mode purchase.
-8. Turn on `review`, then `changes` after real records are approved, then `macro`.
-9. Consider `proposed/legacy_lockdown.sql` once the server functions are confirmed to use a service role.
+1. Replace the Polygon and Finnhub keys at the providers.
+2. Run `sql/compat_check.sql`. Stop if a column is missing or section 7 lists anything. Read sections 9 to 11 with care.
+3. Back up. Apply 001 to 005. Create a login in `sc_worker`. Keep `sc_lab` out of the API's exposed schemas.
+4. Deploy `backend/functions/market-data` as a Supabase edge function with the new keys as its secrets. Turn off its built-in
+   token check if the project uses the new signing keys: the function checks the caller itself.
+5. Deploy the site with all flags off. Check old pages, sign-in, and a Stripe test-mode purchase.
+6. Apply `proposed/legacy_lockdown.sql`. Until then paid columns are only as private as the current policies.
+   Do steps 5 and 6 on the same day: old pages lose data once it is applied.
+7. Test signed-out, unpaid, expired, paid and admin accounts.
+8. Turn on `review`. Run `sc.intake load seed/crl_intake.json`, `existing` and `overrides`. Approve the two confirmed GRCE records.
+9. Turn on `verification`, then `changes` after real records are approved, then `macro`.
+10. Dry-run each job, then run it. Repeat it and confirm 0 new rows.
+
+Before the migrations, the CRL page shows no GRCE record and live prices are blank. Nothing else depends on them.
 
 ## Roll back
 
 1. Set the flags to false and deploy.
 2. Stop the scheduler.
 3. Run `sql/disable.sql`. It closes the new functions and the worker and keeps every record. `sql/enable.sql` reverses it.
-4. To undo the page repairs, revert the site commit. They do not depend on the migrations.
+4. To undo the page repairs, revert the site commit. They do not depend on the migrations. Undo the lockdown first, with the note at the end of its file.
 
 Never drop `sc_lab`. It holds the audit history.
