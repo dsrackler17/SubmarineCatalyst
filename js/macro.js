@@ -1,10 +1,11 @@
-// Renders macro.html, commodity.html and currency.html.
+// Renders macro.html, commodity.html, currency.html and indicator.html.
 (function () {
   'use strict';
   var P = window.SC_PAGE, M = window.SC_MACRO, h = P.h, page = document.getElementById('app').dataset.page;
   var ICON = { ok: '●', delayed: '▲', partial: '◐', missing: '○' };
   var badge = function (s) { return h('span', { cls: 'n-badge n-' + s.code }, ICON[s.code] + ' ' + s.text); };
-  var link = function (id) { return '/' + M.ITEMS[id].group + '.html?id=' + id; };
+  // Monthly values carry a month, not a day.
+  function day(it, d) { return it.every === 'month' ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : P.when(d); }
   function retrieved(b) { return b.parts.map(function (p) { return p.retrieved_at; }).sort().pop(); }
   function banner(data) {
     return data.mode === 'sample' && h('p', { cls: 'n-sample', role: 'note' }, 'SAMPLE DATA. Local demo only. These are old public values from the research kit, not a live feed.');
@@ -33,14 +34,14 @@
   function card(id, data) {
     var b = M.build(id, data), it = b.item, s = M.status(b, data.health, Date.now()), k = M.known(b.points), last = k[k.length - 1];
     return h('article', { cls: 'n-card' },
-      h('header', {}, h('h2', {}, h('a', { href: link(id) }, it.title)), badge(s)),
+      h('header', {}, h('h2', {}, h('a', { href: M.href(id) }, it.title)), badge(s)),
       h('p', { cls: 'n-kind' }, it.kind),
       h('p', { cls: 'n-value' }, last ? M.fmt(last[1], it.digits) : 'Unavailable', last && h('span', {}, it.units)),
       last ? spark(lastYear(b.points), it.title) : h('p', { cls: 'n-note' }, 'No stored values for ' + b.absent.join(' and ') + '.'),
       last && h('dl', {},
         h('div', {}, h('dt', {}, 'Since previous ' + it.every), h('dd', {}, M.signed(M.change(b.points, 1, it.change), it))),
         h('div', {}, h('dt', {}, 'Over one year'), h('dd', {}, M.signed(M.yearChange(b.points, it.change), it))),
-        h('div', {}, h('dt', {}, it.every === 'week' ? 'Week ending' : 'Observed'), h('dd', {}, P.when(last[0]))),
+        h('div', {}, h('dt', {}, M.dated(it)), h('dd', {}, day(it, last[0]))),
         h('div', {}, h('dt', {}, 'Retrieved'), h('dd', {}, P.when(retrieved(b))))),
       s.detail && h('p', { cls: 'n-note' }, s.detail));
   }
@@ -55,7 +56,7 @@
     });
     if (s.lo < 0 && s.hi > 0) svg.append(h('line', { x1: L, x2: W - R, y1: s.y(0), y2: s.y(0), cls: 'n-zero' }), h('text', { x: L + 4, y: s.y(0) - 5, cls: 'n-tick' }, 'Zero'));
     [0, 0.5, 1].forEach(function (f) {
-      svg.append(h('text', { x: L + f * (W - L - R), y: H - 6, cls: 'n-tick', 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, P.when(points[Math.round(f * (n - 1))][0])));
+      svg.append(h('text', { x: L + f * (W - L - R), y: H - 6, cls: 'n-tick', 'text-anchor': f === 0 ? 'start' : f === 1 ? 'end' : 'middle' }, day(it, points[Math.round(f * (n - 1))][0])));
     });
     svg.append(h('path', { d: path(points, x, s.y), cls: 'n-line' }));
     var hair = h('line', { y1: T, y2: H - B, cls: 'n-hair' }), dot = h('circle', { r: 4, cls: 'n-dot' }), tip = h('div', { cls: 'n-tip', role: 'status', hidden: true }), at = n - 1;
@@ -67,7 +68,7 @@
       hair.style.display = ''; dot.style.display = ok ? '' : 'none';
       hair.setAttribute('x1', x(at)); hair.setAttribute('x2', x(at));
       if (ok) { dot.setAttribute('cx', x(at)); dot.setAttribute('cy', s.y(p[1])); }
-      tip.hidden = false; tip.replaceChildren(h('strong', {}, M.fmt(p[1], it.digits)), h('span', {}, P.when(p[0])));
+      tip.hidden = false; tip.replaceChildren(h('strong', {}, M.fmt(p[1], it.digits)), h('span', {}, day(it, p[0])));
       tip.style.left = Math.min(Math.max(x(at) / W * 100, 12), 82) + '%';
     }
     function hide() { hair.style.display = dot.style.display = 'none'; tip.hidden = true; }
@@ -93,26 +94,32 @@
           h('div', { cls: 'n-scroll', tabindex: '0', role: 'region', 'aria-label': 'Table of values' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col' }, it.units))),
             h('tbody', {}, rows.map(function (p) { return h('tr', {}, h('td', {}, p[0]), h('td', {}, M.fmt(p[1], it.digits))); }))))));
     }
-    var span = it.every === 'week' ? 4 : 20, u = M.usual(b.points, span, it.change), pct = it.change === 'pct' ? '%' : ' ' + it.units, dg = it.change === 'pct' ? 2 : it.digits;
+    var step = M.steps(it.every), span = step.span, u = M.usual(b.points, span, it.change), pct = it.change === 'pct' ? '%' : ' ' + it.units, dg = it.change === 'pct' ? 2 : it.digits;
     var row = function (a, v) { return h('div', {}, h('dt', {}, a), h('dd', {}, v)); };
     P.show.apply(null, head.concat([
       h('p', { cls: 'n-value n-big' }, M.fmt(last[1], it.digits), h('span', {}, it.units)), s.detail && h('p', { cls: 'n-note' }, s.detail), bar, box,
       h('div', { cls: 'n-grid2' },
-        h('section', { cls: 'n-card' }, h('h2', {}, 'Changes'), h('dl', {}, (it.every === 'week' ? [1, 4, 13] : [1, 5, 20]).map(function (n) { return row(n === 1 ? 'Since previous ' + it.every : 'Over ' + n + ' ' + (it.every === 'week' ? 'weeks' : 'observations'), M.signed(M.change(b.points, n, it.change), it)); }),
+        h('section', { cls: 'n-card' }, h('h2', {}, 'Changes'), h('dl', {}, step.at.map(function (n) { return row(n === 1 ? 'Since previous ' + it.every : 'Over ' + n + ' ' + step.word, M.signed(M.change(b.points, n, it.change), it)); }),
           row('Over one year', M.signed(M.yearChange(b.points, it.change), it)))),
-        h('section', { cls: 'n-card' }, h('h2', {}, 'Usual range'), h('p', {}, u ? 'Eight in ten past changes over ' + span + (it.every === 'week' ? ' weeks' : ' observations') + ' were between ' + M.fmt(u.low, dg) + pct + ' and ' + (u.high > 0 ? '+' : '') + M.fmt(u.high, dg) + pct + '.' : 'Not enough history to show a range.'),
+        h('section', { cls: 'n-card' }, h('h2', {}, 'Usual range'), h('p', {}, u ? 'Eight in ten past changes over ' + span + ' ' + step.word + ' were between ' + M.fmt(u.low, dg) + pct + ' and ' + (u.high > 0 ? '+' : '') + M.fmt(u.high, dg) + pct + '.' : 'Not enough history to show a range.'),
           h('p', { cls: 'n-note' }, (u ? 'Based on ' + u.n.toLocaleString('en-US') + ' overlapping periods. ' : '') + 'This describes the past. It is not a forecast, and no forecast is published.')),
-        h('section', { cls: 'n-card' }, h('h2', {}, 'Coverage'), h('dl', {}, row('Values', k.length.toLocaleString('en-US') + ' of ' + b.offered.toLocaleString('en-US') + ' dates'), row(it.series.length > 1 ? 'Dates without a match' : 'Dates without a value', b.missing.toLocaleString('en-US')), row('First', P.when(k[0][0])), row(it.every === 'week' ? 'Latest week ending' : 'Latest', P.when(last[0])))),
+        h('section', { cls: 'n-card' }, h('h2', {}, 'Coverage'), h('dl', {}, row('Values', k.length.toLocaleString('en-US') + ' of ' + b.offered.toLocaleString('en-US') + ' dates'), row(it.series.length > 1 || it.calc ? 'Dates without a match' : 'Dates without a value', b.missing.toLocaleString('en-US')), row('First', day(it, k[0][0])), row('Latest: ' + M.dated(it).toLowerCase(), day(it, last[0])))),
         h('section', { cls: 'n-card' }, h('h2', {}, 'Source'), h('dl', {}, row('Retrieved', P.when(retrieved(b), true)), b.parts.map(function (p, i) { return row(it.series[i], h('a', { href: p.url, rel: 'noopener', target: '_blank' }, 'Original source')); })), h('p', { cls: 'n-note' }, it.notice)))]));
     draw(0);
   }
 
   P.start('macro', async function () {
     var id = new URLSearchParams(location.search).get('id');
-    if (page !== 'macro' && !(Object.prototype.hasOwnProperty.call(M.ITEMS, id) && M.ITEMS[id].group === page)) return P.state('Page not found', 'There is no series with that name.', ['/macro.html', 'All macro data']);
+    if (page !== 'macro' && !(Object.prototype.hasOwnProperty.call(M.ITEMS, id) && M.href(id).indexOf('/' + page + '.html?') === 0)) return P.state('Page not found', 'There is no series with that name.', ['/macro.html', 'All macro data']);
     var ids = page === 'macro' ? Object.keys(M.ITEMS) : [id], series = Array.from(new Set(ids.reduce(function (a, i) { return a.concat(M.ITEMS[i].series); }, [])));
-    var data = await P.rpc('sc_macro_series', { p_series: series, p_from: null });
+    // The server answers at most 12 series a call.
+    var parts = [];
+    for (var i = 0; i < series.length; i += 12) parts.push(P.rpc('sc_macro_series', { p_series: series.slice(i, i + 12), p_from: page === 'macro' ? new Date(Date.now() - 3 * 366 * 864e5).toISOString().slice(0, 10) : null }));
+    parts = await Promise.all(parts);
+    var data = Object.assign({}, parts[0], { series: Object.assign.apply(null, [{}].concat(parts.map(function (p) { return p.series; }))) });
     if (page !== 'macro') return detail(id, data);
-    P.show(banner(data), h('h1', {}, 'Macro data'), h('p', { cls: 'n-lead' }, 'Oil and currency reference data. Descriptive only.'), h('div', { cls: 'n-cards' }, ids.map(function (i) { return card(i, data); })));
+    P.show.apply(null, [banner(data), h('h1', {}, 'Macro data'), h('p', { cls: 'n-lead' }, 'Energy, currency, interest rate and economic reference data. Descriptive only.')].concat(M.GROUPS.map(function (g) {
+      return h('section', { 'aria-label': g[1] }, h('h2', { cls: 'n-group' }, g[1]), h('div', { cls: 'n-cards' }, ids.filter(function (i) { return M.ITEMS[i].group === g[0]; }).map(function (i) { return card(i, data); })));
+    })));
   });
 })();

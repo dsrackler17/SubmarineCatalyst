@@ -92,6 +92,36 @@ test('a paying user keeps access when is_admin cannot be read', async () => {
   };
   assert.deepEqual([await run({ is_paid: true }, false), await run({ is_paid: false }, false), await run({ is_paid: false, is_admin: true }, true), await run({ is_paid: false, is_admin: false }, true)], [true, false, true, false]);
 });
+test('an approved date replaces a stored one only on one exact match', async () => {
+  const go = async (dates, row) => {
+    const w = { SC_CONTRACT: C, SC_FLAGS: { verification: true } };
+    vm.runInNewContext(read('js/sc-verify.js'), { window: w, getSupabase: () => ({ rpc: async n => ({ data: n === 'sc_reviewed_dates' ? dates : { records: {}, form_483: [] } }) }) });
+    await w.SC_VERIFY.load(); const r = C.event({ ticker: 'T', drug: 'Alpha', type: 'PDUFA', date: '2026-03-01', ...row }, 'pdufa_events'); w.SC_VERIFY.apply([r]); return [r.date_label, r.date, /was 2026-03-01/.test(w.SC_VERIFY.badge(r))];
+  };
+  const d = { event_type: 'pdufa', from: '2026-06-01', to: null, tickers: ['T'], names: ['alpha', 'alphanib'], url: 'https://x' }, same = ['2026-03-01', '2026-03-01', false];
+  assert.deepEqual(await go([d]), ['2026-06-01', '2026-06-01', true]); assert.deepEqual(await go([d], { type: 'NDA Resubmission' }), ['2026-06-01', '2026-06-01', true]);
+  assert.deepEqual(await go([{ ...d, to: '2026-06-30' }]), ['2026-06-01 to 2026-06-30', null, true]);
+  for (const [x, row] of [[[d, d]], [[{ ...d, tickers: ['U'] }]], [[{ ...d, tickers: null }]], [[{ ...d, names: ['beta'] }]], [[{ ...d, event_type: 'readout' }]], [[d], { type: 'CONFERENCE' }], [[]], [[{ ...d, from: '2026-03-01', to: null }]], [[{ ...d, from: 'soon' }]]]) assert.deepEqual(await go(x, row), same);
+});
+test('no recovery score is made from judgment weights, and an estimate needs a released model', () => {
+  const s = read('crl-recovery.html'); assert.doesNotMatch(s, /score \+=|scoreCRL|recovery_score|30 pts/);
+  const pick = n => s.slice(s.indexOf('function ' + n + '('), s.indexOf('\n}', s.indexOf('function ' + n + '(')) + 2);
+  const est = (E, d) => vm.runInNewContext('var ESTIMATES=' + JSON.stringify(E) + ';' + pick('estimate') + ';estimate(' + JSON.stringify(d) + ')', {}), d = { application_number: 'NDA1' }, e = { NDA1: { probability: 0.4, low: 0.3, high: 0.5 } };
+  assert.equal(est({ status: 'published', estimates: e }, d), '30%–50%');
+  for (const [E, x] of [[{ status: 'insufficient_data', estimates: e }, d], [{ status: 'published', estimates: {} }, d], [{ status: 'published', estimates: e }, {}], [{ status: 'published', estimates: { NDA1: { probability: 0.4, low: null, high: 0.5 } } }, d]]) assert.equal(est(E, x), 'Insufficient data');
+});
+test('customer pages use the support address', () => {
+  for (const f of fs.readdirSync(ROOT).filter(f => f.endsWith('.html')).concat(fs.readdirSync(ROOT + '/js').map(f => 'js/' + f))) assert.doesNotMatch(read(f), /@gmail\.com/, f);
+});
+test('macro calculations keep gaps and never fill them', () => {
+  const g = M.build('ust-slope', data({ 'ust.10y': s([['2026-01-02', 4.2], ['2026-01-05', null], ['2026-01-06', 4]]), 'ust.2y': s([['2026-01-02', 3.5], ['2026-01-05', 3.5], ['2026-01-06', 4.5]]) }));
+  assert.deepEqual(g.points.map(p => [p[0], +p[1].toFixed(2)]), [['2026-01-02', 0.7], ['2026-01-06', -0.5]]); assert.equal(g.missing, 1);
+  const k = 'cftc.futonly.067651.', n = M.build('wti-positioning', data({ [k + 'm_money_positions_long_all']: s([['2026-01-06', 10], ['2026-01-13', 10]]), [k + 'm_money_positions_short_all']: s([['2026-01-06', 30], ['2026-01-13', 5]]), [k + 'open_interest_all']: s([['2026-01-06', 200], ['2026-01-13', 0]]) }));
+  assert.deepEqual(n.points, [['2026-01-06', -10]]);
+  const c = M.build('cpi', data({ 'bls.CUUR0000SA0': s([['2025-09-01', 100], ['2025-10-01', null], ['2026-09-01', 103], ['2026-10-01', 104], ['2026-12-01', 105]]) }));
+  assert.deepEqual(c.points.map(p => [p[0], p[1] === null ? null : +p[1].toFixed(1)]), [['2026-09-01', 3], ['2026-10-01', null]]);
+  for (const id of Object.keys(M.ITEMS)) { assert.ok(fs.existsSync(ROOT + M.href(id).split('?')[0]), id); assert.ok(M.steps(M.ITEMS[id].every), id); }
+});
 test('new pages are off by default', () => {
   const ctx = { window: {}, document: { querySelector: () => null, getElementById: () => null } }; vm.runInNewContext(read('js/sc-flags.js'), ctx);
   assert.deepEqual({ ...ctx.window.SC_FLAGS }, { macro: false, changes: false, review: false, verification: false });

@@ -1085,6 +1085,7 @@ function populatePage(d, isPaid) {
   } else {
     document.getElementById('countdown-days').textContent = count.days === null ? C.UNAVAILABLE : count.past ? 'Passed' : d.date_precision === 'window' ? 'Window' : count.days;
     document.getElementById('countdown-date').textContent = C.label(d.date_label);
+    if (d._date_source) document.getElementById('countdown-date').insertAdjacentHTML('beforeend', '<br>' + SC_VERIFY.badge(d));
   }
 
   // Scores a visitor is not entitled to are never requested, so say so rather
@@ -1470,6 +1471,7 @@ async function generateAISummary(d, netEdgeValue) {
       .order('date', { ascending: true });
     if (pdufaErr) console.warn('[SC] pdufa_events query failed:', pdufaErr);
     var typed = (pdufaRows || []).map(function(r) { return C.event(r, 'pdufa_events'); });
+    if (isPaid && await SC_VERIFY.load()) SC_VERIFY.apply(typed); // before choosing the next event
     var open = typed.filter(function(r) { return String(r.type).toUpperCase() !== 'APPROVED' && r.date_from; });
     eventData = open.find(function(r) { return !C.countdown(r).past; }) || open[open.length - 1] || typed[0] || null;
   } catch (err) {

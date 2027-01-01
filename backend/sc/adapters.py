@@ -3,15 +3,18 @@
 A parser raises Drift when the shape is not the one it was written for: the whole
 page is then quarantined. Single bad values are rejected one by one. A missing
 value is stored as missing, never as zero."""
+import csv
+import io
 import json
 import math
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 from .calendars import end_of_day
+from .http import RetryLater, SourceError
 
 VERSION = 'sc-adapters/1.0.0'
 
@@ -97,7 +100,7 @@ def each(items, build, limit=0.05):
 
 class BankOfCanada(Adapter):
     name, host = 'boc_fx', 'www.bankofcanada.ca'
-    SERIES = {'FXUSDCAD': 'USD', 'FXEURCAD': 'EUR', 'FXJPYCAD': 'JPY'}
+    SERIES = {'FXUSDCAD': 'USD', 'FXEURCAD': 'EUR', 'FXJPYCAD': 'JPY', 'FXGBPCAD': 'GBP', 'FXAUDCAD': 'AUD', 'FXCHFCAD': 'CHF'}
     licence = dict(terms='https://www.bankofcanada.ca/terms/', status='allowed with notice',
                    notice='Exchange rate data comes from the Bank of Canada and is available free of charge on the Bank of Canada website.')
     URL = 'https://www.bankofcanada.ca/valet/observations/' + ','.join(SERIES) + '/json'
@@ -133,7 +136,11 @@ class EIA(Adapter):
     licence = dict(terms='https://www.eia.gov/about/copyrights_reuse.php', status='public domain with attribution', notice='Source: U.S. Energy Information Administration.')
     # WTI may print below zero, so it has no lower bound. Stocks cannot be negative.
     SERIES = {'RWTC': ('petroleum/pri/spt', 'daily', 'USD per barrel', '$/BBL', None),
-              'WCESTUS1': ('petroleum/stoc/wstk', 'weekly', 'thousand barrels', 'MBBL', 0)}
+              'WCESTUS1': ('petroleum/stoc/wstk', 'weekly', 'thousand barrels', 'MBBL', 0),
+              'WGTSTUS1': ('petroleum/stoc/wstk', 'weekly', 'thousand barrels', 'MBBL', 0),
+              'WDISTUS1': ('petroleum/stoc/wstk', 'weekly', 'thousand barrels', 'MBBL', 0),
+              'RNGWHHD': ('natural-gas/pri/fut', 'daily', 'USD per million Btu', '$/MMBTU', None),
+              'NW2_EPG0_SWO_R48_BCF': ('natural-gas/stor/wkly', 'weekly', 'billion cubic feet', 'BCF', 0)}
     LENGTH = 5000
 
     def pages(self, client, checkpoint=None, since=None):
@@ -161,7 +168,7 @@ class EIA(Adapter):
         def build(x):
             if x['series'] != s:
                 raise ValueError('wrong series')
-            if x['units'] != code:
+            if str(x['units']).upper() != code:
                 raise Drift(f'{s} units are now {x["units"]!r}, expected {code!r}', x)
             v = num(x['value'])
             if v is not None and low is not None and v < low:
@@ -404,7 +411,7 @@ class OpenFDALetters(Adapter):
 
 class CFTC(Adapter):
     name, host = 'cftc_disaggregated', 'publicreporting.cftc.gov'
-    licence = dict(terms='https://www.cftc.gov/WebPolicy/index.htm', status='US government data; no view uses it yet', notice='Source: CFTC Commitments of Traders.')
+    licence = dict(terms='https://www.cftc.gov/WebPolicy/index.htm', status='US government data', notice='Source: CFTC Commitments of Traders.')
     URL = 'https://publicreporting.cftc.gov/resource/72hh-3qpy.json'  # disaggregated, futures only
     CODES = {'067651': 'WTI-PHYSICAL'}
     FIELDS = ['open_interest_all', 'm_money_positions_long_all', 'm_money_positions_short_all']
@@ -440,5 +447,89 @@ class CFTC(Adapter):
         return Page(body, rows, bad, {'through': max(r['observed'] for r in rows)} if rows else None)
 
 
+class Treasury(Adapter):
+    """Par yields at the market close, published by the Treasury each business day."""
+    name, host = 'us_treasury', 'home.treasury.gov'
+    licence = dict(terms='https://home.treasury.gov/subfooter/site-policies-and-notices', status='US government data', notice='Source: U.S. Department of the Treasury.')
+    SETS = {'daily_treasury_yield_curve': {'2 Yr': '2y', '10 Yr': '10y'}, 'daily_treasury_real_yield_curve': {'10 YR': 'real10y'}}
+    FIRST = 2010
+
+    def pages(self, client, checkpoint=None, since=None):
+        year = int((since or (checkpoint or {}).get('through') or str(self.FIRST))[:4])
+        through = (checkpoint or {}).get('through')
+        for y in range(year, client.now().year + 1):
+            for kind in self.SETS:
+                url = f'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{y}/all'
+                new = y == client.now().year and client.now().timetuple().tm_yday <= 7
+                try:
+                    body, _ = client.get(url, {'type': kind, 'field_tdr_date_value': y, '_format': 'csv'})
+                except SourceError as e:
+                    if new and e.status == 404:
+                        return  # a new year has no file until its first business day
+                    raise
+                page = self.parse(body, kind, y, empty_ok=new)
+                through = max([r['observed'] for r in page.rows] + [through or ''])
+                page.checkpoint = {'through': through} if kind == list(self.SETS)[-1] and page.rows else None
+                yield page
+
+    def parse(self, body, kind, year, empty_ok=False):
+        rows = list(csv.DictReader(io.StringIO(body.decode('utf-8-sig'))))
+        want = self.SETS[kind]
+        if not rows:
+            if empty_ok and b'<html' not in body[:500].lower():
+                return Page(body, [])
+            raise Drift('no rows', body[:200].decode('utf8', 'replace'))
+        if 'Date' not in rows[0] or set(want) - set(rows[0]):
+            raise Drift('columns are now ' + ', '.join(rows[0])[:300])
+        page_url = f'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type={kind}&field_tdr_date_value={year}'
+
+        def build(x):
+            r, col = x
+            day = datetime.strptime(r['Date'], '%m/%d/%Y').date()
+            v = num(r[col], (None, '', 'N/A'))
+            if day.year != year or (v is not None and not -5 < v < 25):
+                raise ValueError('outside the expected range')
+            return self.obs('ust.' + want[col], day.isoformat(), v, 'percent', page_url, {'date': r['Date'], 'column': col, 'value': r[col]}, locator=f'{r["Date"]}, {col}',
+                            confidence_reason='Official par yield at the close; time of publication not supplied')
+        out, bad = each([(r, c) for r in rows for c in want], build)
+        return Page(body, out, bad)
+
+
+class BLS(Adapter):
+    """Public version 1 of the API: no key, 25 requests a day per address, ten years a request."""
+    name, host, budget = 'us_bls', 'api.bls.gov', 5
+    licence = dict(terms='https://www.bls.gov/developers/termsOfService.htm', status='US government data with notice',
+                   notice='BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.')
+    SERIES = {'CUUR0000SA0': 'index 1982-84=100', 'LNS14000000': 'percent', 'CES0000000001': 'thousand persons'}
+
+    def pages(self, client, checkpoint=None, since=None):
+        last = client.now().year
+        body, _ = client.get('https://api.bls.gov/publicAPI/v1/timeseries/data/', data=dict(seriesid=list(self.SERIES), startyear=str(last - 9), endyear=str(last)))
+        yield self.parse(body, client.now())
+
+    def parse(self, body, now=None):
+        j = load(body)
+        if need(j, 'status') != 'REQUEST_SUCCEEDED':
+            if 'threshold' in str(j.get('message')):
+                raise RetryLater('api.bls.gov: daily request limit reached', (now or datetime.now(timezone.utc)) + timedelta(hours=12))
+            raise Drift('the source answered ' + str(j['status'])[:80], j.get('message'))
+        got = need(j, 'Results', 'series')
+        if sorted(x.get('seriesID') for x in got) != sorted(self.SERIES):
+            raise Drift('other series were returned')
+
+        def build(y):
+            s, x = y
+            if not re.fullmatch(r'M(0[1-9]|1[0-2])', x['period']):
+                return None  # annual averages
+            v = num(x['value'], (None, '', '-'))
+            if v is not None and v <= 0:
+                raise ValueError('must be positive')
+            notes = [f for f in x.get('footnotes', []) if f]
+            return self.obs('bls.' + s, f'{x["year"]}-{x["period"][1:]}-01', v, self.SERIES[s], f'https://data.bls.gov/timeseries/{s}', {'year': x['year'], 'period': x['period'], 'value': x['value'], 'footnotes': notes},
+                            locator=f'{s} {x["year"]} {x["period"]}', confidence_reason='Official series; release time not supplied' + ('; preliminary' if any(f.get('code') == 'P' for f in notes) else ''))
+        rows, bad = each([(g['seriesID'], x) for g in got for x in g['data']], build)
+        return Page(body, rows, bad)
+
+
 def registry(ciks=(), ncts=(), sponsors=(), applications=()):
-    return {a.name: a for a in (BankOfCanada(), EIA(), FRED(), SEC(ciks), ClinicalTrials(ncts, sponsors), OpenFDA(applications), OpenFDALetters(), CFTC())}
+    return {a.name: a for a in (BankOfCanada(), EIA(), FRED(), SEC(ciks), ClinicalTrials(ncts, sponsors), OpenFDA(applications), OpenFDALetters(), CFTC(), Treasury(), BLS())}

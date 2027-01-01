@@ -1,8 +1,8 @@
 {
  "about": [
-  "CRL records for the review queue. Loading this file publishes nothing: an administrator approves each record in the review screen.",
+  "CRL records for the review queue. Loading this file publishes nothing: an administrator approves each record in the review screen. The owner has approved all four by message; each still needs the recorded click.",
   "GRCE was typed into crl-recovery.html with no source. It now enters here. The dates in published_at are the press release dates, set to the end of the day in New York because no time was checked.",
-  "The SEC refuses automated clients without a contact address, so the exhibits were read through a page reader and no raw file hash is stored."
+  "The SEC refuses automated clients without a contact address, so the three exhibits were read through a page reader. Their quotes, links and dates are stored, but not the original files. The FDA letter is stored by its hash."
  ],
  "records": [
   {
@@ -23,7 +23,8 @@
     "clinical_data_requested": false,
     "summary": "The CRL cites packaging leachables data, nonclinical toxicology risk assessments, and manufacturing deficiencies at the contract manufacturer. The FDA did not request additional clinical data.",
     "note": "CRL announced.",
-    "fda_meeting": "none_disclosed"
+    "fda_meeting": "none_disclosed",
+    "application_number": "NDA220304"
    },
    "evidence": {
     "source": "sec_exhibit",
@@ -62,8 +63,8 @@
    "payload": {
     "crl_key": "crl|grce|gtx-104|2026-04-23",
     "runway_through": "2028-12-31",
-    "summary": "No resubmission date. The current manufacturer has sent the FDA a corrective action plan, and reinspection timing depends on its readiness and the FDA. Transfer to a second, US manufacturer and the required nonclinical studies have started. The company expects its cash to last through the end of 2028.",
-    "note": "Company update: work under way, no resubmission date."
+    "summary": "No resubmission date. The current manufacturer has sent the FDA a corrective action plan, and reinspection timing depends on its readiness and the FDA. Transfer to a second, US manufacturer and the required nonclinical studies have started. Management guidance of November 12, 2026: cash is expected to last through the end of 2028.",
+    "note": "Company update: work under way, no resubmission date. Management guidance on cash: through the end of 2028."
    },
    "evidence": {
     "source": "sec_exhibit",
@@ -73,7 +74,7 @@
     "published_at": "2026-11-13T04:59:59Z",
     "confidence_reason": "Company press release filed with the SEC"
    },
-   "owner_confirmed": null
+   "owner_confirmed": "Approved by the site owner on 2027-01-01 as management guidance, shown with its source and publication date."
   },
   {
    "kind": "crl",
@@ -90,9 +91,10 @@
     "url": "https://download.open.fda.gov/crl/CRL_NDA220304_20260423_Redacted.pdf",
     "locator": "Page 3, Facility Inspections, item 4",
     "published_at": "2026-12-18T23:59:59Z",
-    "confidence_reason": "FDA letter; posted no later than the openFDA data update of 2026-12-18"
+    "confidence_reason": "FDA letter; posted no later than the openFDA data update of 2026-12-18",
+    "raw_sha256": "1db59551c28469833cb49a0c9789468c5768edc3f6b7230c55de340103c2baa4"
    },
-   "owner_confirmed": null
+   "owner_confirmed": "Approved by the site owner on 2027-01-01 if directly supported by the FDA letter. Checked: page 3, item 4 names the FDA Form 483 twice."
   }
  ],
  "quarantined": [

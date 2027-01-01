@@ -26,7 +26,7 @@ class Rules(unittest.TestCase):
         for r in FILE['records']:
             intake.check(r, NOW)
         self.assertEqual([r['payload'].get('fda_meeting') for r in FILE['records']], ['none_disclosed', 'held', None, None])
-        self.assertEqual([r['owner_confirmed'] is not None for r in FILE['records']], [True, True, False, False])
+        self.assertEqual([r['owner_confirmed'] is not None for r in FILE['records']], [True] * 4)
 
     def test_bad_records_are_refused(self):
         def bad(pattern, change, i=0):

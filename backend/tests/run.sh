@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 kit=${1:-}; shots=${2:-}; out=$(mktemp -d)
 export SC_KIT=$kit; [ -n "$kit" ] || unset SC_KIT
 run() { local n=$1; shift; "$@" >"$out/$n" 2>&1; echo $? >"$out/$n.code"; }
-run worker   bash -c 'cd backend && python3 -m unittest tests.test_sources tests.test_intake tests.test_biotech tests.test_research' &
+run worker   bash -c 'cd backend && python3 -m unittest tests.test_sources tests.test_intake tests.test_biotech tests.test_research tests.test_recovery' &
 run database bash -c 'cd backend && python3 -m unittest tests.test_db' &
 run contract node --test backend/tests/contract.test.cjs backend/tests/market-data.test.mjs &
 # name, web port, database port, lockdown on or off

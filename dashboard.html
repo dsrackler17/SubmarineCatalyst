@@ -412,7 +412,7 @@
         <div style="font-family:var(--sans);font-size:0.85rem;color:var(--text);line-height:1.7;margin-bottom:0.85rem;">Billing questions, access issues, feature requests, feedback — I answer email personally, usually within a few hours.</div>
         <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
           <a href="/contact.html" class="btn-portal">💬 Contact Page →</a>
-          <a href="mailto:dsrackler@gmail.com" class="btn-portal">✉️ Email Me</a>
+          <a href="mailto:support@submarinecatalyst.com" class="btn-portal">✉️ Email Me</a>
           <a href="https://www.linkedin.com/in/davis-rackler-008619199" target="_blank" rel="noopener" class="btn-portal">💼 LinkedIn</a>
         </div>
       </div>
@@ -1295,7 +1295,7 @@ async function openBillingPortal(ev) {
     btn.textContent = originalText;
     if (status) {
       status.style.color = 'var(--red)';
-      status.textContent = '⚠ ' + (err.message || 'Failed to open billing portal') + '. Email dsrackler@gmail.com to cancel manually.';
+      status.textContent = '⚠ ' + (err.message || 'Failed to open billing portal') + '. Email support@submarinecatalyst.com to cancel manually.';
     }
   }
 }

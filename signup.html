@@ -408,7 +408,7 @@
       return { text: 'Password too short. Use at least 8 characters.' };
     }
     if (msg.includes('signup') && (msg.includes('disabled') || msg.includes('not allowed'))) {
-      return { text: 'Signups are temporarily paused. Email dsrackler@gmail.com for early access.' };
+      return { text: 'Signups are temporarily paused. Email support@submarinecatalyst.com for early access.' };
     }
     if (msg.includes('network') || msg.includes('failed to fetch')) {
       return { text: 'Cannot reach the signup server. Check your connection and try again.' };

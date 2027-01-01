@@ -1,5 +1,6 @@
 """One HTTP client for every job: request budget, backoff with jitter, Retry-After,
 host allowlist, and no credentials in errors. Standard library only."""
+import json
 import random
 import re
 import time
@@ -30,8 +31,9 @@ class RetryLater(Exception):
 
 
 class SourceError(Exception):
-    def __init__(self, message):
+    def __init__(self, message, status=None):
         super().__init__(redact(message))
+        self.status = status
 
 
 class _SameHost(HTTPRedirectHandler):
@@ -42,10 +44,10 @@ class _SameHost(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _transport(url, headers, timeout):
+def _transport(url, headers, timeout, data=None):
     """-> (status, headers, body). Raises URLError or TimeoutError on a failed connection."""
     try:
-        with build_opener(_SameHost).open(Request(url, headers=headers), timeout=timeout) as r:
+        with build_opener(_SameHost).open(Request(url, data=data, headers=headers), timeout=timeout) as r:
             body = r.read(MAX_BODY + 1)
             if len(body) > MAX_BODY:
                 raise SourceError('Response too large')
@@ -74,8 +76,9 @@ class Client:
         self.transport, self.sleep, self.rand, self.now = transport, sleep, rand, now
         self.requests = 0
 
-    def get(self, url, params=None, headers=None):
-        """-> (body, headers). Secrets belong in params or headers; neither is ever logged."""
+    def get(self, url, params=None, headers=None, data=None):
+        """-> (body, headers). Secrets belong in params or headers; neither is ever logged.
+        data: JSON for the sources that take a query as a POST body. It changes nothing there."""
         u = urlsplit(url)
         if u.scheme != 'https' or u.hostname not in self.hosts:
             raise SourceError('Host not allowed: ' + str(u.hostname))
@@ -88,12 +91,12 @@ class Client:
             self.requests += 1
             wait, why = None, ''
             try:
-                status, head, body = self.transport(full, {'User-Agent': AGENT, 'Accept': 'application/json', **(headers or {})}, self.timeout)
+                status, head, body = self.transport(full, {'User-Agent': AGENT, 'Accept': 'application/json', **({'Content-Type': 'application/json'} if data else {}), **(headers or {})}, self.timeout, *([json.dumps(data).encode()] if data else []))
                 head = {k.lower(): v for k, v in head.items()}
                 if status == 200:
                     return body, head
                 if status not in RETRY:
-                    raise SourceError(f'HTTP {status} from {u.hostname}')
+                    raise SourceError(f'HTTP {status} from {u.hostname}', status)
                 why, wait = f'HTTP {status}', retry_after(head.get('retry-after'), self.now())
             except (URLError, TimeoutError, ConnectionError) as e:
                 why = type(e).__name__

@@ -18,7 +18,8 @@ DB = HERE / 'demo/db.sh'
 U = {k: f'00000000-0000-4000-8000-00000000000{i}' for i, k in enumerate(('paid', 'expired', 'free', 'admin'), 1)}
 API = {'sc_event_changes': 'public.sc_event_changes()', 'sc_macro_series': "public.sc_macro_series(array['t'])", 'sc_report_issue': "public.sc_report_issue('e','long enough reason')",
        'sc_review_queue': 'public.sc_review_queue()', 'sc_review_decide': "public.sc_review_decide(1,'reject','because')",
-       'sc_crl_records': 'public.sc_crl_records()', 'sc_record_status': 'public.sc_record_status()', 'sc_verification_coverage': 'public.sc_verification_coverage()'}
+       'sc_crl_records': 'public.sc_crl_records()', 'sc_record_status': 'public.sc_record_status()', 'sc_verification_coverage': 'public.sc_verification_coverage()',
+       'sc_reviewed_dates': 'public.sc_reviewed_dates()', 'sc_recovery_status': 'public.sc_recovery_status()', 'sc_release_model': "public.sc_release_model('t',true,'long enough reason')"}
 ENV, DIR = {}, None
 
 
@@ -75,7 +76,7 @@ class Base(unittest.TestCase):
 class Access(Base):
     def test_matrix(self):
         for fn, call in API.items():
-            admin_only = 'review' in fn or 'coverage' in fn
+            admin_only = 'sc_review_' in fn or 'coverage' in fn or 'release' in fn
             for who in ('anon', 'free', 'expired') + (('paid',) if admin_only else ()):
                 with self.subTest(fn=fn, who=who):
                     self.denied('permission denied' if who == 'anon' else 'Administrator required' if admin_only else 'Subscription required', as_, who, f'select {call};')
@@ -197,6 +198,19 @@ class Review(Base):
         as_('paid', "select public.sc_report_issue('evt1','the filing says something else');")
         self.assertNotIn(U['paid'], as_('admin', "select public.sc_review_queue('all');"))
 
+    def test_old_pages_get_only_the_current_approved_date(self):
+        get = lambda: [r for r in json.loads(as_('paid', 'select public.sc_reviewed_dates();')) if 'alpha dated' in (r['names'] or [])]
+        q(f"""insert into sc_lab.issuer(issuer_key) values('iss_d'); insert into sc_lab.asset(asset_key) values('ast_d');
+          insert into sc_lab.issuer_alias select 'iss_d','ticker','ZZDD','US','[2020-01-01,)',min(id) from sc_lab.evidence;
+          insert into sc_lab.issuer_alias select 'iss_d','ticker','ZZOLD','US','[2018-01-01,2020-01-01)',min(id) from sc_lab.evidence;
+          insert into sc_lab.asset_alias(asset_key,kind,alias,evidence_id) select 'ast_d','code','Alpha Dated',min(id) from sc_lab.evidence;""")
+        def put(key, a, b, **kw):
+            c = candidate(key, a, b, event='evtD', **kw); return c
+        ids = [put('d1', '2027-06-01', '2027-06-01', issuer_key='iss_d', asset_key='ast_d'), put('d2', '2027-09-01', '2027-09-01', issuer_key='iss_d', asset_key='ast_d')]
+        self.assertEqual(get(), []); decide(ids[0]); self.assertEqual([(r['from'], r['tickers']) for r in get()], [('2027-06-01', ['ZZDD'])])
+        decide(ids[1]); self.assertEqual([r['from'] for r in get()], ['2027-09-01'])
+        decide(put('d3', '2027-09-01', '2027-10-01', issuer_key='iss_d', asset_key='ast_d', change_kind='disputed')); self.assertEqual(get(), [])
+
     def test_rejected_candidate_is_kept_and_hidden(self):
         c = candidate('r1', '2026-08-01', '2026-08-01', event='evt2'); decide(c, 'reject', None)
         self.assertNotIn('evt2', as_('paid', 'select public.sc_event_changes();'))
@@ -244,7 +258,7 @@ class Operations(Base):
 
     def test_migrations_leave_existing_tables_alone(self):
         self.assertEqual(q("select count(*) from pg_trigger t join pg_class c on c.oid=tgrelid join pg_namespace n on n.oid=relnamespace where nspname='public' and not tgisinternal;"), '0')
-        self.assertEqual(q("select count(*) from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='public' and proname like 'sc\\_%';"), '11')
+        self.assertEqual(q("select count(*) from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='public' and proname like 'sc\\_%';"), '14')
 
     def test_proposed_lockdown_rehearsal(self):
         body = (HERE / 'proposed/legacy_lockdown.sql').read_text().split('begin;\ndo $$', 1)[1].rsplit('commit;', 1)[0]
@@ -277,9 +291,30 @@ class Verification(Base):
         decide(ids[1], evidence=None); two = get()
         self.assertEqual((two['fda_meeting'], two['runway_through'], sorted(two['deficiencies']), len(two['history'])), ('held', None, ['cmc', 'nonclinical'], 2))
         self.assertIn('000114036126029837', two['history'][1]['url'])
+        self.assertIsNone(two['runway_source']); self.assertEqual(two['application_number'], 'NDA220304')
         decide(ids[2], evidence=None); self.assertEqual(get()['runway_through'], '2028-12-31')
         decide(ids[3], evidence=None); last = get(); self.assertIs(last['form_483'], True); self.assertEqual(last['fda_meeting'], 'held')
+        self.assertIn('000114036126043308', last['runway_source']['url']); self.assertEqual(last['runway_source']['published_at'][:10], '2026-11-13'); self.assertIn('through the end of calendar 2028', last['runway_source']['quote'])
         self.denied('Append a new revision', q, 'update sc_lab.crl_revision set drug=\'x\';')
+
+    def test_recovery_estimates_stay_closed_until_tested_and_released(self):
+        t, good = 'crl_approval_12m', {'a': True, 'b': True}
+        status = lambda who='paid': json.loads(as_(who, 'select public.sc_recovery_status();'))
+        worker = Store(env=ENV)
+        ev = lambda g, v='m/1': worker.call('record_evaluation', dict(model=v, target_key=t, data_through='2026-12-29', letters=123, approved=44, gates=g))
+        rel = lambda go='true', who='admin': as_(who, f"select public.sc_release_model('{t}',{go},'Reviewed the newest test');")
+        for who in ('free', 'expired', 'anon'): self.denied('(required|denied)', lambda: status(who))
+        self.assertEqual((status()['status'], status()['failed']), ('insufficient_data', []))
+        ev({'a': True, 'b': False}); self.assertEqual((status()['failed'], status()['letters']), (['b'], 123))
+        self.denied('not passed every check', rel); self.denied('Administrator required', lambda: rel(who='paid'))
+        ev(good); self.assertEqual(status()['status'], 'insufficient_data')
+        now = "2026-12-29T00:00:00Z"; f = lambda s, pub: worker.call('issue_forecast', dict(subject=s, target=t, model_version='m/1', input_cutoff=now, issued_at='2026-12-30T00:00:00Z', horizon_end='2027-12-30T00:00:00Z', record_kind='live', probability=.4, inputs=dict(low_80=.3, high_80=.5, publishable=pub)))
+        f('NDA000001', True); f('NDA000002', False)
+        rel(); got = status(); self.assertEqual((got['status'], got['estimates'].keys()), ('published', {'NDA000001'})); self.assertEqual(got['estimates']['NDA000001']['low'], .3)
+        rel('false'); self.assertEqual(status()['status'], 'insufficient_data'); rel()
+        ev({'a': False}); self.assertEqual(status()['status'], 'insufficient_data')   # a later failure withdraws it
+        self.assertEqual(len(worker.call('open_forecasts', t)), 2)
+        self.denied('Append a new revision', q, "update sc_lab.model_evaluation set gates='{\"a\":true}';")
 
     def test_483_needs_a_quote_that_names_it(self):
         key = lambda n, **p: Store(env=ENV).call('submit_candidate', dict(kind='crl', origin='import', dedupe_key=n, parser_version='p', payload=dict(crl_key='crl|t', ticker='ZZTT', company_name='C', drug='D', indication='I', crl_date='2026-01-02', deficiencies=['cmc'], summary='s', note='n') | p))

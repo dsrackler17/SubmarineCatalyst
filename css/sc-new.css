@@ -61,3 +61,5 @@ main form .n-btn{margin-top:.6rem}
 blockquote{margin:.75rem 0;padding-left:1rem;border-left:2px solid var(--border)}
 @media(max-width:700px){.nav-links{display:none}}
 @media(forced-colors:active){.n-line{stroke:CanvasText}}
+.n-group { font-size: 1.05rem; margin: 2rem 0 0.9rem; }
+.n-card dt { min-width: 0; overflow-wrap: anywhere; } .n-card dd { flex-shrink: 0; max-width: 65%; }

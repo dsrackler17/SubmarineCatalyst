@@ -21,7 +21,7 @@ from .store import Store
 VERSION = 'sc-intake/1.0.0'
 PRIMARY = ('sec.gov', 'fda.gov', 'clinicaltrials.gov', 'nih.gov', 'federalregister.gov')
 DEFICIENCIES = {'cmc', 'facility', 'nonclinical', 'clinical_efficacy', 'clinical_safety', 'labeling', 'human_factors', 'other'}
-CRL = {'crl_key', 'ticker', 'company_name', 'drug', 'indication', 'crl_date', 'deficiencies', 'clinical_data_requested', 'fda_meeting', 'resubmission', 'runway_through', 'form_483', 'summary', 'note'}
+CRL = {'crl_key', 'ticker', 'company_name', 'drug', 'indication', 'crl_date', 'deficiencies', 'clinical_data_requested', 'fda_meeting', 'resubmission', 'runway_through', 'form_483', 'summary', 'note', 'application_number'}
 
 
 def primary(url):
@@ -52,6 +52,8 @@ def check(r, now=None):
         raise ValueError('unknown deficiency type')
     if 'crl_date' in p and date.fromisoformat(p['crl_date']) > now.date():
         raise ValueError('CRL date is in the future')
+    if 'application_number' in p and not re.fullmatch(r'(NDA|BLA)\d{6}', p['application_number']):
+        raise ValueError('application number must look like NDA123456')
     if p.get('form_483') is not None and not (p['form_483'] is True and names_483(r['quoted_text'])):
         raise ValueError('a Form 483 claim needs a quote that names it; silence is unknown, not false')
     if names_483(p.get('summary', '') + p['note']) and not names_483(r['quoted_text']):

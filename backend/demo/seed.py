@@ -51,8 +51,8 @@ def events():
 
 
 def intake():
-    """The real GRCE record, through the real queue. The two documents the site owner
-    named are approved by the demo administrator; the other two wait for review."""
+    """The real GRCE record, through the real queue. The documents the site owner
+    approved are approved here by the demo administrator."""
     for r in json.load(open(Path(__file__).parents[1] / 'seed/crl_intake.json', encoding='utf-8'))['records']:
         check(r)
         c = worker.call('submit_candidate', candidate(r))

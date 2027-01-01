@@ -17,7 +17,9 @@ Terms were summarized from the kit and public pages. Have someone confirm them b
 | SEC EDGAR | Public; fair-access limits | Real contact in `SEC_USER_AGENT` |
 | ClinicalTrials.gov | Allowed with credit and processing date | Show both where used |
 | openFDA | Public domain, unvalidated | Say it is unvalidated |
-| CFTC | US government data | Nothing displays it yet |
+| CFTC | US government data | Credit line is built |
+| US Treasury yields | US government data | Credit line is built |
+| BLS | Public domain, credit it | Credit line and "preliminary" note are built |
 | Consensus, futures, equity history, issuer news | **No licence. Off.** | Contract and display rights |
 | NOAA archive, USDA | Not acquired. Off. | Archive or key |
 | Polygon, Finnhub (already on the site) | **Not reviewed** | Check display rights for paid users |
@@ -36,9 +38,13 @@ Not deployed. Use any server-side scheduler. Times are US Eastern.
 | `openfda_drugsfda` | Daily 05:40 | 1 per 40 applications |
 | `openfda_crl` | Daily 05:50 | 5 |
 | `cftc_disaggregated` | Fri 16:10 and Mon 16:10 | 1 |
+| `us_treasury` | Weekdays 18:20 | about 2 after the first run, 35 on it |
+| `us_bls` | Weekdays 09:10 | 1 |
+| `sc.research.forward` | Weekdays 18:50, after `boc_fx` | 0 |
+| `sc.research.crl_recovery DIR --fetch`, then `--store` | Monthly | about 150 |
 
-Weekly petroleum data normally arrives Wednesday 10:30. A holiday on Monday to Wednesday moves it to Thursday 11:00.
-Archive the official schedule each year, because holiday weeks have exceptions; `petroleum_release` accepts it.
+Weekly petroleum data normally arrives Wednesday 10:30. A holiday on Monday to Wednesday moves it to Thursday 12:00.
+`seed/eia_release_schedule.json` holds the official list through January 2028. Refresh it each year.
 
 Jobs are safe to repeat. They wait and retry with jitter, obey Retry-After, and keep the last good data. Exit code 1 means
 a source failed. Alerts are JSON lines on stderr: **route them somewhere, nothing is sent today.** The review page shows
@@ -59,23 +65,23 @@ Secrets belong in the scheduler's secret store. None goes in the repository, in 
 
 ## Providers and cost
 
-The eight public sources have no fee. Costs are a small worker, raw file storage (one trial record was 0.2 MB;
+The ten public sources have no fee. Costs are a small worker, raw file storage (one trial record was 0.2 MB;
 identical files are stored once), and database space. Consensus, futures, delisted-equity and news data need quotes; no price is assumed here.
 
 ## Roll out
 
 Do each step on a Supabase branch database first.
 
-1. Replace the Polygon and Finnhub keys at the providers.
+1. Replace the Polygon and Finnhub keys at the providers. Send a test email to support@submarinecatalyst.com and confirm it arrives.
 2. Run `sql/compat_check.sql`. Stop if a column is missing or section 7 lists anything. Read sections 9 to 11 with care.
-3. Back up. Apply 001 to 005. Create a login in `sc_worker`. Keep `sc_lab` out of the API's exposed schemas.
+3. Back up. Apply 001 to 006. Create a login in `sc_worker`. Keep `sc_lab` out of the API's exposed schemas.
 4. Deploy `backend/functions/market-data` as a Supabase edge function with the new keys as its secrets. Turn off its built-in
    token check if the project uses the new signing keys: the function checks the caller itself.
 5. Deploy the site with all flags off. Check old pages, sign-in, and a Stripe test-mode purchase.
 6. Apply `proposed/legacy_lockdown.sql`. Until then paid columns are only as private as the current policies.
    Do steps 5 and 6 on the same day: old pages lose data once it is applied.
 7. Test signed-out, unpaid, expired, paid and admin accounts.
-8. Turn on `review`. Run `sc.intake load seed/crl_intake.json`, `existing` and `overrides`. Approve the two confirmed GRCE records.
+8. Turn on `review`. Run `sc.intake load seed/crl_intake.json`, `existing` and `overrides`. Approve the four GRCE records.
 9. Turn on `verification`, then `changes` after real records are approved, then `macro`.
 10. Dry-run each job, then run it. Repeat it and confirm 0 new rows.
 

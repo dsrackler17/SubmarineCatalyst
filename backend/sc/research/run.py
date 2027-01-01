@@ -15,7 +15,7 @@ import statistics as st
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from ..calendars import petroleum_release
+from ..calendars import archived_schedule, petroleum_release
 from . import models as m
 from .protocol import Row, Spec, assert_future_blind, block_ci, compare, log_trial, qlike, squared, verdict, walk_forward
 
@@ -68,11 +68,11 @@ SEASON = Spec('seasonal_stocks.wti', '1', 'WTI spot change over the five session
 def season_rows(data, end):
     weeks = [(date.fromisoformat(r['date']), float(r['thousand_barrels'])) for r in data['inv']]
     px = [(date.fromisoformat(r['date']), float(r['usd_per_barrel'])) for r in data['wti']]
-    rows = []
+    rows, official = [], archived_schedule()
     for i, (w, _) in enumerate(weeks):
         if w.weekday() != 4:
             continue
-        rel, _how = petroleum_release(w)
+        rel, _how = petroleum_release(w, official)
         pct = m.seasonal_percentile(weeks, i)
         before = [j for j, (d, _) in enumerate(px) if d < rel.date()]
         if pct is None or not before or before[-1] + 5 >= len(px):

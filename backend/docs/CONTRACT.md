@@ -27,4 +27,5 @@ The percent scale for the old sources is read from how pages printed them. Confi
 
 - Innovation score above 0 and up to 25: the pages used to guess a 0–25 scale and multiply by four. The stored scale is unresolved, so the score is withheld and the raw value kept.
 - Runway when `runway_trustworthy` is false.
-- Concentration and CRL recovery scores when any of their inputs is missing.
+- Concentration scores when any of their inputs is missing.
+- CRL recovery estimates, until a model passes every gate and is released (`sc_recovery_status`).

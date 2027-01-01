@@ -8,7 +8,7 @@ from unittest import mock
 from urllib.error import URLError
 
 from sc import adapters as ad, feeds, jobs
-from sc.calendars import petroleum_release
+from sc.calendars import archived_schedule, petroleum_release
 from sc.http import BudgetExceeded, Client, RetryLater, SourceError, redact, retry_after
 
 NOW = datetime(2026, 7, 10, 12, tzinfo=timezone.utc)
@@ -145,13 +145,63 @@ class Calendar(unittest.TestCase):
     def test_holiday_weeks_shift(self):
         at = lambda y, m, d: petroleum_release(date(y, m, d))[0].strftime('%a %Y-%m-%d %H:%M')
         self.assertEqual(at(2026, 6, 5), 'Wed 2026-06-10 10:30')
-        self.assertEqual(at(2026, 5, 22), 'Thu 2026-05-28 11:00')   # Memorial Day
-        self.assertEqual(at(2024, 12, 27), 'Thu 2025-01-02 11:00')  # New Year's Day on Wednesday
+        self.assertEqual(at(2026, 5, 22), 'Thu 2026-05-28 12:00')   # Memorial Day
+        self.assertEqual(at(2024, 12, 27), 'Thu 2025-01-02 12:00')  # New Year's Day on Wednesday
         self.assertEqual(at(2026, 11, 20), 'Wed 2026-11-25 10:30')  # Thanksgiving is later in the week
+
+    def test_rule_agrees_with_the_archived_official_schedule(self):
+        o = archived_schedule(); self.assertEqual(len(o), 13)
+        for w, t in o.items(): self.assertEqual(petroleum_release(w), (t, 'rule'))
+        for w in (date(2026, 1, 2) + timedelta(7 * i) for i in range(104)):   # no delay that EIA does not list
+            if w not in o: self.assertEqual(petroleum_release(w)[0].weekday(), 2, w)
 
     def test_official_schedule_wins(self):
         t = datetime(2026, 12, 28, 17, tzinfo=timezone.utc)
         self.assertEqual(petroleum_release(date(2026, 12, 18), {date(2026, 12, 18): t}), (t, 'official'))
+
+
+class FreeFeeds(unittest.TestCase):
+    HEAD = b'Date,"2 Yr","10 Yr"\n'
+
+    def test_treasury_missing_and_moved_columns(self):
+        t = ad.Treasury(); k = 'daily_treasury_yield_curve'
+        p = t.parse(self.HEAD + b'12/31/2026,4.98,5.21\n12/30/2026,N/A,5.06\n', k, 2026)
+        self.assertEqual([(r['series'], r['observed'], r['value']) for r in p.rows][2:], [('ust.2y', '2026-12-30', None), ('ust.10y', '2026-12-30', 5.06)])
+        for bad in (b'Date,"2 Year"\n12/31/2026,4.98\n', b'<html>busy</html>', self.HEAD):
+            with self.assertRaises(ad.Drift): t.parse(bad, k, 2026)
+        with self.assertRaises(ad.Drift): t.parse(self.HEAD + b'12/31/2026,498,521\n', k, 2026)
+
+    def test_treasury_new_year_without_a_file(self):
+        body = lambda c: b'Date,' + c + b'\n01/02/2026,4.1\n'
+        def go(now, replies):
+            log = iter(replies); c = Client(['home.treasury.gov'], transport=lambda *a: next(log), sleep=lambda s: None, now=lambda: now)
+            s = Recorder(); s.cp = {'through': '2026-12-31'}; return jobs.run(ad.Treasury(), s, c)
+        ok = [(200, {}, b'Date,"2 Yr","10 Yr"\n12/31/2026,4.98,5.21\n'), (200, {}, b'Date,"10 YR"\n12/31/2026,3.01\n'), (404, {}, b'')]
+        self.assertEqual(go(datetime(2027, 1, 1, tzinfo=timezone.utc), ok)['status'], 'ok')
+        with mock.patch('sys.stderr'): self.assertEqual(go(datetime(2027, 3, 1, tzinfo=timezone.utc), ok)['status'], 'failed')
+
+    def bls(self, **kw):
+        one = lambda s, v: dict(seriesID=s, data=[dict(year='2025', period='M10', value='-', footnotes=[{'code': 'X'}]), dict(year='2025', period='M11', value=v, footnotes=[{'code': 'P'}]), dict(year='2025', period='M13', value=v, footnotes=[{}])])
+        return json.dumps(dict(status='REQUEST_SUCCEEDED', message=[], Results=dict(series=[one(s, '4.5') for s in ad.BLS.SERIES])) | kw).encode()
+
+    def test_bls_gap_limit_and_wrong_series(self):
+        p = ad.BLS().parse(self.bls())
+        self.assertEqual([(r['observed'], r['value']) for r in p.rows[:2]], [('2025-10-01', None), ('2025-11-01', 4.5)]); self.assertEqual(len(p.rows), 6)
+        self.assertIn('preliminary', p.rows[1]['confidence_reason'])
+        with self.assertRaises(ad.RetryLater): ad.BLS().parse(self.bls(status='REQUEST_NOT_PROCESSED', message=['daily threshold reached']))
+        for kw in (dict(status='REQUEST_FAILED'), dict(Results=dict(series=[]))):
+            with self.assertRaises(ad.Drift): ad.BLS().parse(self.bls(**kw))
+
+    def test_bls_sends_one_request(self):
+        sent = []
+        def tr(url, headers, timeout, data=None): sent.append((headers['Content-Type'], json.loads(data))); return 200, {}, self.bls()
+        self.assertEqual(jobs.run(ad.BLS(), Recorder(), Client(['api.bls.gov'], transport=tr, now=lambda: NOW))['status'], 'ok')
+        self.assertEqual((len(sent), sent[0][1]['seriesid'], sent[0][1]['startyear']), (1, list(ad.BLS.SERIES), '2017'))
+
+    def test_position_report_time_is_late_not_early(self):
+        from sc.research.macro_public import cot_release
+        self.assertEqual(cot_release(date(2022, 6, 7)).strftime('%a %F %H:%M'), 'Fri 2022-06-10 15:30')
+        self.assertGreater(cot_release(date(2022, 11, 22)).date(), date(2022, 11, 25))
 
 
 class Jobs(unittest.TestCase):

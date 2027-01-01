@@ -6,7 +6,9 @@ Every CRL and catalyst record goes through the same steps.
 2. It needs a regulator, registry or SEC link, a place in that source, an exact quote and a publication time.
 3. An administrator compares the record with the source in the review page and approves, disputes or rejects it.
 4. Pages show "Source checked" with a link, "Disputed" or "Source not checked".
-5. Changing a row's ticker, drug, indication or date removes its check.
+5. Once an event date is approved, the calendar, dashboard and detail page show it, with the stored date beside it.
+   This needs one exact match on ticker, drug name and event type.
+6. Changing a row's ticker, drug, indication or date removes its check.
 
 A row without a drug name cannot be approved. A Form 483 claim needs a quote that names the Form 483. Until then pages
 withhold it. Silence in a source means unknown, never "no".
@@ -19,15 +21,18 @@ The record is out of `crl-recovery.html` and in `seed/crl_intake.json`.
 |---|---|---|---|
 | Apr 23, 2026 | [Company release](https://www.sec.gov/Archives/edgar/data/1444192/000114036126016324/ef20070593_ex99-1.htm) | CMC and nonclinical deficiencies; no new clinical data requested | Confirmed by the owner |
 | Jul 28, 2026 | [Company release](https://www.sec.gov/Archives/edgar/data/1444192/000114036126029837/ef20078866_ex99-1.htm) | Type A minutes received. The meeting date is not stated. | Confirmed by the owner |
-| Nov 12, 2026 | [Company release](https://www.sec.gov/Archives/edgar/data/0001444192/000114036126043308/ef20085030_ex99-1.htm) | Runway "through the end of calendar 2028" | Waits for the owner |
-| Apr 23, 2026 | [FDA letter](https://download.open.fda.gov/crl/CRL_NDA220304_20260423_Redacted.pdf) | Refers to an "FDA Form 483" at a facility in the application | Waits for the owner |
+| Nov 12, 2026 | [Company release](https://www.sec.gov/Archives/edgar/data/0001444192/000114036126043308/ef20085030_ex99-1.htm) | Runway "through the end of calendar 2028", shown as management guidance with its source and date | Approved by the owner |
+| Apr 23, 2026 | [FDA letter](https://download.open.fda.gov/crl/CRL_NDA220304_20260423_Redacted.pdf) | Names an "FDA Form 483" at a facility in the application | Approved by the owner, on condition that the letter supports it. It does. |
 
 The company releases do not mention a Form 483. The FDA letter does, on page 3. It gives no inspection date, so the old claim
 "within the last 18 months" stays removed. The facility is not named in the readable text.
 
-GRCE has no recovery score: the model has no weight for "CMC and nonclinical". The owner can set one.
+GRCE's recovery estimate reads "Insufficient data", like every other company. See RESEARCH.md.
 
-Approving the two confirmed records in the real database is still to do. It needs migrations 001 to 005.
+Approving the four records in the real database is still to do. It needs migrations 001 to 006.
+
+**Source files.** The FDA letter was downloaded; its SHA-256 is stored with the record. The three SEC exhibits are kept as links, quotes and
+dates only, because the SEC blocks automated downloads that give no contact. Save copies, or set `SEC_USER_AGENT`.
 
 ## Old page overrides
 

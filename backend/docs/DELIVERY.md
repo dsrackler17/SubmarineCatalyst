@@ -4,24 +4,28 @@
 
 | Command | Result |
 |---|---|
-| `backend/tests/run.sh /path/to/SC` | pass: 339 checks, plus the kit's own |
-| – worker (`unittest tests.test_sources tests.test_intake tests.test_biotech tests.test_research`) | 66 pass |
-| – database (`unittest tests.test_db`), throwaway Postgres 16 | 30 pass |
-| – contract (`node --test contract.test.cjs market-data.test.mjs`) | 27 pass |
-| – browser, tables as they are today | 107 pass |
-| – browser, with `proposed/legacy_lockdown.sql` applied | 109 pass |
+| `backend/tests/run.sh /path/to/SC` | pass: 407 checks, plus the kit's own |
+| – worker (`unittest tests.test_sources tests.test_intake tests.test_biotech tests.test_research tests.test_recovery`) | 86 pass |
+| – database (`unittest tests.test_db`), throwaway Postgres 16 | 32 pass |
+| – contract (`node --test contract.test.cjs market-data.test.mjs`) | 31 pass |
+| – browser, tables as they are today | 128 pass |
+| – browser, with `proposed/legacy_lockdown.sql` applied | 130 pass |
 | – kit `test.py`, `test.mjs` | 4 pass, and "Normalization PASS" |
 | `python3 -m sc.prepublish --history` | no key in the files; two old market-data keys in past commits |
 | `python3 -m sc.jobs run openfda_crl --dry-run` | 471 letters read, 5 refused |
 | `python3 -m sc.lookup` on the 50 old overrides | see VERIFICATION.md |
 | Kit `01_stage.sql`, `test.sql` in a separate local database | pass |
 | Kit `00_audit.sql` and `sql/compat_check.sql` on the fixture | ran, no error |
-| `python3 -m sc.jobs run all --dry-run` | 4 public sources read; EIA, FRED, SEC reported disabled |
+| `python3 -m sc.jobs run all --dry-run` | EIA, FRED, SEC reported disabled. The other public sources were read. BLS stopped at its daily limit. |
+| `boc_fx`, `us_treasury`, `cftc_disaggregated` into a throwaway database | 14,958, 12,755 and 2,664 rows in, 0 rejected |
+| `python3 -m sc.research.crl_recovery DIR`, then `--store` | 1 of 6 gates pass; 79 forecasts stored, 0 shown |
+| `python3 -m sc.research.forward`, twice | one forecast stored, no duplicate |
+| `python3 -m sc.research.macro_public` | four tests, no gain |
 | `python3 -m sc.research.run /path/to/SC/data/sample` | ran; kit results reproduced |
 | Hosting copy step, rehearsed with tar | `backend/` and config files absent from the output |
 
 **Not run:** real Supabase schema, sign-in and functions; Stripe test mode; the GitHub Pages workflow; Cloudflare's reading of
-`.assetsignore`; live EIA, FRED and SEC; a private export; `market-data` with real keys. Local stand-ins replaced sign-in, checkout and `get-scanner-data`.
+`.assetsignore`; live EIA, FRED and SEC; a completed live BLS run; a private export; `market-data` with real keys. Local stand-ins replaced sign-in, checkout and `get-scanner-data`.
 
 ## Where the brief's cases are tested
 
@@ -36,6 +40,8 @@
 | Entitlement: signed out, unpaid, expired, paid, admin | database, browser |
 | Late revisions; old snapshots and issued forecasts unchanged | database |
 | Future data leaking into forecasts | worker |
+| CRL letters read, open cases, small groups, release gates | worker, database, contract |
+| An approved date on old pages needs one exact match | database, contract, browser |
 | GRCE intake, later updates, Form 483 rule | worker, database, browser |
 | Every stored row is queued once; an edit removes its check | database |
 | Market data: who may ask, what may be asked, key never returned | contract, browser |
@@ -76,6 +82,7 @@ A	backend/migrations/002_identity.sql
 A	backend/migrations/003_operations.sql
 A	backend/migrations/004_api.sql
 A	backend/migrations/005_verification.sql
+A	backend/migrations/006_recovery_model.sql
 A	backend/proposed/legacy_lockdown.sql
 A	backend/sc/__init__.py
 A	backend/sc/adapters.py
@@ -89,11 +96,16 @@ A	backend/sc/jobs.py
 A	backend/sc/lookup.py
 A	backend/sc/prepublish.py
 A	backend/sc/research/__init__.py
+A	backend/sc/research/crl_data.py
+A	backend/sc/research/crl_recovery.py
+A	backend/sc/research/forward.py
+A	backend/sc/research/macro_public.py
 A	backend/sc/research/models.py
 A	backend/sc/research/protocol.py
 A	backend/sc/research/run.py
 A	backend/sc/store.py
 A	backend/seed/crl_intake.json
+A	backend/seed/eia_release_schedule.json
 A	backend/seed/indication_leads.json
 A	backend/seed/legacy_overrides.json
 A	backend/sql/compat_check.sql
@@ -108,6 +120,7 @@ A	backend/tests/run.sh
 A	backend/tests/test_biotech.py
 A	backend/tests/test_db.py
 A	backend/tests/test_intake.py
+A	backend/tests/test_recovery.py
 A	backend/tests/test_research.py
 A	backend/tests/test_sources.py
 M	beginners-guide.html
@@ -119,6 +132,7 @@ A	changes.html
 M	chart-timing-biotech-pdufa.html
 A	commodity.html
 M	compare.html
+M	contact.html
 M	crl-recovery.html
 A	css/sc-new.css
 A	currency.html
@@ -127,6 +141,7 @@ M	fda-approval-rates-by-indication.html
 M	fda-complete-response-letter.html
 M	how-institutions-trade.html
 M	index.html
+A	indicator.html
 M	insider-conviction.html
 A	js/admin-review.js
 A	js/changes.js
@@ -138,6 +153,7 @@ A	js/sc-flags.js
 A	js/sc-market.js
 A	js/sc-page.js
 A	js/sc-verify.js
+M	js/support-widget.js
 A	macro.html
 M	options.html
 M	pipeline-concentration.html
